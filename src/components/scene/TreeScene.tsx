@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { CaosEffectId, GiftRecord, TreeConfig } from '../../lib/types';
 import { BACKGROUNDS, resolveConfig } from '../../lib/presets';
+import { isMobileViewport } from '../../lib/perf';
 import { Tree } from './Tree';
 import { GiftsPile } from './GiftsPile';
 import { DiscoLights, ExtraParticles, Ground, Snow } from './Ambient';
@@ -83,7 +84,9 @@ export function TreeScene({
 }: TreeSceneProps) {
   const cfg = useMemo(() => resolveConfig({ ...config, ...(override ?? {}) }), [config, override]);
   const bg = BACKGROUNDS[cfg.background];
+  const mobile = useMemo(() => isMobileViewport(), []);
   const rotateSpeed = effect === 'giro' ? 9 : 0.85;
+  const dark = bg.dark;
 
   return (
     <div
@@ -93,9 +96,10 @@ export function TreeScene({
     >
       <Canvas
         shadows
-        dpr={[1, 1.75]}
+        dpr={[1, mobile ? 1.4 : 1.75]}
+        performance={{ min: 0.5 }}
         gl={{
-          antialias: true,
+          antialias: !mobile,
           alpha: true,
           preserveDrawingBuffer: true,
           powerPreference: 'high-performance',
@@ -103,19 +107,19 @@ export function TreeScene({
         camera={{ fov: 38, near: 0.1, far: 300, position: [0, 3.2, 11.5] }}
         onCreated={(state) => {
           state.gl.toneMapping = THREE.ACESFilmicToneMapping;
-          state.gl.toneMappingExposure = 1.08;
+          state.gl.toneMappingExposure = dark ? 1.08 : 1.0;
           onCreated?.(state.gl, state.gl.domElement);
         }}
       >
         <CameraRig interactive={interactive} autoRotate={cfg.autoRotate} speed={rotateSpeed} />
-        <ambientLight intensity={0.72} />
-        <hemisphereLight args={['#c9d8ff', '#352249', 0.75]} />
+        <ambientLight intensity={dark ? 0.72 : 0.85} />
+        <hemisphereLight args={dark ? ['#c9d8ff', '#352249', 0.75] : ['#ffffff', '#e9e3d4', 0.85]} />
         <directionalLight
           position={[5.5, 9.5, 6.5]}
-          intensity={2.0}
+          intensity={dark ? 2.0 : 1.55}
           castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+          shadow-mapSize-width={mobile ? 512 : 1024}
+          shadow-mapSize-height={mobile ? 512 : 1024}
           shadow-camera-near={1}
           shadow-camera-far={30}
           shadow-camera-left={-5}
@@ -124,14 +128,14 @@ export function TreeScene({
           shadow-camera-bottom={-4}
           shadow-bias={-0.0004}
         />
-        <directionalLight position={[-6, 4, -5]} intensity={0.5} color="#ff8fab" />
+        <directionalLight position={[-6, 4, -5]} intensity={dark ? 0.5 : 0.32} color={dark ? '#ff8fab' : '#f5d9c8'} />
         <DiscoLights active={effect === 'disco'} />
 
         {bg.stars >= 0.3 && (
           <Stars
             radius={80}
             depth={45}
-            count={Math.round(bg.stars * 1400)}
+            count={Math.round(bg.stars * (mobile ? 700 : 1400))}
             factor={3.4}
             saturation={0}
             fade

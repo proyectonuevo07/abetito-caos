@@ -12,7 +12,9 @@ export type PaletteId =
   | 'carbon'
   | 'arcoiris'
   | 'candy'
-  | 'oceano';
+  | 'oceano'
+  | 'menta'
+  | 'durazno';
 
 export type TopperId =
   | 'estrella'
@@ -32,6 +34,10 @@ export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'emojis' | 'luces' | 'n
 export type LightStyleId = 'ninguna' | 'espiral' | 'puntos';
 export type LightColorId = 'calidas' | 'frias' | 'rgb' | 'rojas' | 'verdes' | 'moradas' | 'doradas';
 export type BgId =
+  | 'pastel'
+  | 'menta'
+  | 'cielo'
+  | 'durazno'
   | 'noche'
   | 'aurora'
   | 'atardecer'

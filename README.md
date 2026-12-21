@@ -9,15 +9,18 @@
 ## ✨ ¿Qué trae?
 
 - **Árbol 3D interactivo** (Three.js): arrástralo para girar, haz zoom, gíralo solito si quieres.
+- **Estética pastel minimalista**: fondo crema/salvia, tipografía serif (Fraunces), glass suave y animaciones ligeras; optimizado para celular.
 - **Personalización de sobra**, todo en vivo:
   - 6 formas: clásico, esbelto, nube, voxel, neón y minimal.
-  - 12 paletas (incluidas arcoíris y alien 👽).
-  - 12 copas: estrella, estrella neón, alien, pizza, gato, corona, calavera, corazón, fuego, hongo, fantasma o ninguna.
+  - 14 paletas (incluidas menta, durazno, arcoíris y alien 👽).
+  - 12 copetes: estrella, estrella neón, alien, pizza, gato, corona, calavera, corazón, fuego, hongo, fantasma o ninguno.
   - Adornos (mix, bolas, estrellas, emojis, luces o ninguno) con densidad ajustable.
   - Luces en espiral o puntos, con 7 combinaciones de color.
-  - 8 fondos, nieve adjustable, partículas (estrellas, confeti, burbujas, emojis).
+  - 12 fondos (4 pasteles claros + 8 ambientados), nieve ajustable y partículas (estrellas, confeti, burbujas, emojis).
   - Música ambiental generada con Web Audio (navideña, lofi o caos) + efectos de sonido.
-  - Auto-rotación, girar sin parar y 9 presets con "🎲 Sorpréndeme".
+  - Auto-rotación, girar sin parar y 10 presets con "🎲 Sorpréndeme".
+- **Portada simple**: solo "crea tu árbol", ejemplos de estilos en un clic (se abren directo en el editor) y "Mis árboles".
+- **"Ahora haz el tuyo"**: después de dejar un regalo aparece un botón para crear tu propio árbol con su link real y su código; el dueño también tiene acceso directo para hacer otro.
 - **Regalos con autor visible**: todos ven **quién** dejó cada regalo, pero **el mensaje es secreto** hasta la fecha de apertura (por defecto el 25 de diciembre) o hasta que el dueño lo abra con su código.
 - **6 tipos de regalo**: normal, carta 💌, musical 🎵 (con cancioncita), dorado ✨ (legendario), bomba 💣 (explota en confeti) y carbón 🪨 (para los que se portaron mal).
 - **Tiempo real de verdad**: los regalos aparecen y desaparecen en vivo para todos (Supabase Realtime) y las reacciones con emoji (🔥😂❤️😱👏🎄) flotan en pantalla para todos.

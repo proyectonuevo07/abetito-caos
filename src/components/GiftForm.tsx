@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import type { GiftInput, GiftTypeId, SongId } from '../lib/types';
 import {
@@ -15,9 +15,11 @@ import { audio } from '../lib/audio';
 interface GiftFormProps {
   onSubmit: (input: GiftInput) => Promise<void>;
   maxedOut?: boolean;
+  /** Contenido extra debajo del botón (p. ej. "Ahora haz el tuyo") una vez dejado un regalo. */
+  createdSlot?: ReactNode;
 }
 
-export function GiftForm({ onSubmit, maxedOut = false }: GiftFormProps) {
+export function GiftForm({ onSubmit, maxedOut = false, createdSlot }: GiftFormProps) {
   const [name, setName] = useState(getSavedName());
   const [message, setMessage] = useState('');
   const [type, setType] = useState<GiftTypeId>('normal');
@@ -227,6 +229,8 @@ export function GiftForm({ onSubmit, maxedOut = false }: GiftFormProps) {
       <button className="btn btn-primary btn-big btn-block" type="submit" disabled={busy || maxedOut}>
         {busy ? 'Poniendo tu regalo…' : maxedOut ? 'Árbol lleno' : `🎁 Poner mi ${t.label.toLowerCase()} bajo el árbol`}
       </button>
+
+      {createdSlot}
     </form>
   );
 }

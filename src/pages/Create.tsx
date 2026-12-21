@@ -96,10 +96,12 @@ export function Create() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const editSlug = params.get('editar');
+  const presetParam = params.get('preset');
+  const initialPreset = !editSlug ? PRESETS.find((p) => p.id === presetParam) : undefined;
 
   const [title, setTitle] = useState('Mi árbol');
   const [message, setMessage] = useState('');
-  const [config, setConfig] = useState<TreeConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<TreeConfig>(() => (initialPreset ? { ...initialPreset.config } : { ...DEFAULT_CONFIG }));
   const [openMode, setOpenMode] = useState<OpenMode>('xmas');
   const [customDate, setCustomDate] = useState(() => toLocalInputValue(nextChristmas()));
   const [loading, setLoading] = useState(!!editSlug);

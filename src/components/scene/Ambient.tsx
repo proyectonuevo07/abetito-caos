@@ -2,20 +2,28 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { PaletteId, ParticleId, TreeConfig } from '../../lib/types';
-import { EMOJI_ORNAMENTS, PALETTES } from '../../lib/presets';
+import { BACKGROUNDS, EMOJI_ORNAMENTS, PALETTES } from '../../lib/presets';
 import { EmojiSprite, getGlowTexture } from './textures';
 import { hashStr, mulberry32 } from '../../lib/random';
+import { isMobileViewport } from '../../lib/perf';
 
-const CONFETTI_COLORS = ['#ff4d6d', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff8fab', '#ffffff', '#f97316'];
+const CONFETTI_COLORS = ['#e8a598', '#f0d49a', '#a8d5ba', '#a9c9e0', '#c9b6e4', '#f3c6d3', '#ffffff', '#e8c477'];
 
 /* ------------------------------- suelo ---------------------------------- */
 
 export function Ground({ config }: { config: TreeConfig }) {
   const palette = PALETTES[config.palette];
+  const dark = BACKGROUNDS[config.background]?.dark ?? false;
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
       <circleGeometry args={[3.8, 56]} />
-      <meshStandardMaterial color={palette.floor} roughness={0.95} metalness={0} />
+      <meshStandardMaterial
+        color={palette.floor}
+        emissive={palette.floor}
+        emissiveIntensity={dark ? 0 : 0.42}
+        roughness={0.95}
+        metalness={0}
+      />
     </mesh>
   );
 }
@@ -23,7 +31,8 @@ export function Ground({ config }: { config: TreeConfig }) {
 /* ------------------------------- nieve ---------------------------------- */
 
 export function Snow({ intensity }: { intensity: number }) {
-  const count = Math.round(intensity * 2.2);
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const count = Math.round(intensity * (mobile ? 1.1 : 2.0));
   const points = useRef<THREE.Points>(null);
 
   const data = useMemo(() => {
@@ -91,7 +100,9 @@ function PointCloud({
   kind: 'estrellas' | 'confeti' | 'burbujas';
   palette: PaletteId;
 }) {
-  const count = kind === 'estrellas' ? 28 : kind === 'confeti' ? 90 : 34;
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const fullCount = kind === 'estrellas' ? 28 : kind === 'confeti' ? 90 : 34;
+  const count = mobile ? Math.round(fullCount * 0.5) : fullCount;
   const points = useRef<THREE.Points>(null);
 
   const data = useMemo(() => {
@@ -221,7 +232,8 @@ function Floaty({ emoji, x, y0, z, speed, phase, scale }: FloatyProps) {
 function EmojiFloaties() {
   const items = useMemo(() => {
     const rng = mulberry32(hashStr('float-emojis'));
-    return Array.from({ length: 16 }, () => ({
+    const total = isMobileViewport() ? 10 : 16;
+    return Array.from({ length: total }, () => ({
       emoji: EMOJI_ORNAMENTS[Math.floor(rng() * EMOJI_ORNAMENTS.length)],
       x: (rng() - 0.5) * 8.5,
       y0: rng() * 8.6,

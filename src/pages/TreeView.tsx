@@ -82,6 +82,7 @@ export function TreeView() {
   const [showCode, setShowCode] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [shake, setShake] = useState(false);
+  const [justGifted, setJustGifted] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -101,6 +102,7 @@ export function TreeView() {
     setGifts([]);
     setMessages({});
     setIsOwner(false);
+    setJustGifted(false);
     setOwnerCode(getOwnerCode(slug));
     (async () => {
       try {
@@ -155,9 +157,9 @@ export function TreeView() {
 
   /* ------------------------- título del documento --------------------- */
   useEffect(() => {
-    document.title = tree ? `${tree.title} · ${BRAND}` : `${BRAND} · Tu arbolito 3D de regalos`;
+    document.title = tree ? `${tree.title} · ${BRAND}` : `${BRAND} · Crea tu árbol y recibe regalos`;
     return () => {
-      document.title = `${BRAND} · Tu arbolito 3D de regalos`;
+      document.title = `${BRAND} · Crea tu árbol y recibe regalos`;
     };
   }, [tree?.title]);
 
@@ -339,6 +341,15 @@ export function TreeView() {
     };
   }, [caos]);
 
+  /* ------------- desplazar a la tarjeta "ahora haz el tuyo" ------------ */
+  useEffect(() => {
+    if (!justGifted) return;
+    const id = window.setTimeout(() => {
+      document.getElementById('haz-el-tuyo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(id);
+  }, [justGifted]);
+
   /* --------------------------- huevos de pascua ----------------------- */
   const triggerEgg = useCallback(
     (override: Partial<TreeConfig>, msg: string, emojis: string[]) => {
@@ -486,6 +497,7 @@ export function TreeView() {
       emojis: ['🎁', '🎉', '✨', '🎄'],
     });
     toast(`🎁 ¡Listo, ${g.author_name}! Tu regalo ya está bajo el árbol.`);
+    setJustGifted(true);
   };
 
   const removeGift = async (g: GiftRecord) => {
@@ -683,7 +695,7 @@ export function TreeView() {
           )}
           {!isOwner && (
             <button className="btn btn-ghost btn-sm" onClick={claimOwner}>
-              🔑 Soy el dueño
+              🔑 Soy dueño
             </button>
           )}
           <Link to="/crear" className="btn btn-primary btn-sm">
@@ -863,6 +875,9 @@ export function TreeView() {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCode((s) => !s)}>
               {showCode ? `🔑 ${ownerCode}` : '🔑 Ver código'}
             </button>
+            <Link to="/crear" className="btn btn-primary btn-sm">
+              🎄 Haz otro árbol
+            </Link>
           </div>
         </div>
       )}
@@ -926,7 +941,37 @@ export function TreeView() {
         </section>
 
         <aside className="gift-form-panel glass" id="dejar-regalo">
-          <GiftForm onSubmit={addGift} maxedOut={gifts.length >= 150} />
+          <GiftForm
+            onSubmit={addGift}
+            maxedOut={gifts.length >= 150}
+            createdSlot={
+              justGifted ? (
+                <div className="new-tree-card" id="haz-el-tuyo">
+                  <span className="new-tree-emoji" aria-hidden="true">🎄</span>
+                  <h3>{isOwner ? '¿Y si haces otro?' : 'Ahora haz el tuyo'}</h3>
+                  <p>
+                    Te damos tu propio link y tu código de dueño para que tus amigos también te llenen el
+                    árbol de regalos con mensajes secretos.
+                  </p>
+                  <div className="new-tree-actions">
+                    <Link
+                      to="/crear"
+                      className="btn btn-primary btn-big btn-block"
+                      onClick={() => {
+                        audio.unlock();
+                        audio.play('click');
+                      }}
+                    >
+                      ✨ Crear mi árbol
+                    </Link>
+                    <button type="button" className="new-tree-later" onClick={() => setJustGifted(false)}>
+                      {isOwner ? 'Seguir en este árbol' : 'Sigo dejando regalos aquí'}
+                    </button>
+                  </div>
+                </div>
+              ) : null
+            }
+          />
         </aside>
       </main>
 
