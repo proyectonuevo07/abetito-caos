@@ -1,0 +1,189 @@
+import { useMemo, useRef } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { Instance, Instances } from '@react-three/drei';
+import * as THREE from 'three';
+import type { CaosEffectId, TreeConfig } from '../../lib/types';
+import { PALETTES } from '../../lib/presets';
+import { getShapeDef, getTiers, PUFFS, PUFF_SY, VOXEL } from './shapes';
+import { Ornaments } from './Ornaments';
+import { Lights } from './Lights';
+import { Topper } from './Topper';
+import { hashStr, mulberry32 } from '../../lib/random';
+
+interface TreeProps {
+  config: TreeConfig;
+  seed: string;
+  effect: CaosEffectId | null;
+  onTreeClick?: () => void;
+}
+
+export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
+  const group = useRef<THREE.Group>(null);
+  const wiggleStart = useRef(0);
+  const palette = PALETTES[config.palette];
+  const def = useMemo(() => getShapeDef(config.shape), [config.shape]);
+  const tiers = useMemo(() => getTiers(config.shape), [config.shape]);
+  const scaleTarget = effect === 'gigante' ? 1.28 : effect === 'enano' ? 0.8 : 1;
+
+  const voxel = useMemo(() => {
+    if (config.shape !== 'voxel') return [];
+    const rng = mulberry32(hashStr('voxel-tree'));
+    const items: { pos: [number, number, number]; color: string; s: number }[] = [];
+    const { layers, baseY, step, size, radius } = VOXEL;
+    for (let l = 0; l < layers; l++) {
+      const R = radius(l);
+      const max = Math.ceil(R / size) + 1;
+      const cy = baseY + l * step;
+      for (let i = -max; i <= max; i++) {
+        for (let k = -max; k <= max; k++) {
+          const x = i * size;
+          const z = k * size;
+          const d = Math.hypot(x, z);
+          if (d > R - 0.08) continue;
+          if (l > 0 && l < layers - 1 && d > R - size * 1.15 && rng() < 0.3) continue;
+          const ci = Math.abs(i * 3 + k * 5 + l + Math.floor(rng() * 2)) % palette.foliage.length;
+          items.push({
+            pos: [
+              x + (rng() - 0.5) * 0.03,
+              cy + (rng() - 0.5) * 0.025,
+              z + (rng() - 0.5) * 0.03,
+            ],
+            color: palette.foliage[ci],
+            s: size * (0.955 + rng() * 0.05),
+          });
+        }
+      }
+    }
+    return items;
+  }, [config.shape, palette]);
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+    const d = Math.min(dt, 0.05);
+    const cur = g.scale.x || 1;
+    const next = THREE.MathUtils.damp(cur, scaleTarget, 4.5, d);
+    g.scale.setScalar(next);
+
+    if (wiggleStart.current > 0) {
+      const t = performance.now() / 1000 - wiggleStart.current;
+      if (t > 0.9) {
+        wiggleStart.current = 0;
+        g.rotation.z = 0;
+      } else {
+        const decay = 1 - t / 0.9;
+        g.rotation.z = Math.sin(t * 28) * 0.05 * decay;
+      }
+    }
+  });
+
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (e.delta > 6) return;
+    wiggleStart.current = performance.now() / 1000;
+    onTreeClick?.();
+  };
+
+  const flat = config.shape !== 'minimal';
+  const radial = config.shape === 'minimal' ? 36 : config.shape === 'esbelto' ? 22 : 26;
+
+  return (
+    <group ref={group}>
+      {/* Tronco */}
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow onClick={handleClick}>
+        <cylinderGeometry args={[0.17, 0.27, 1.05, 14]} />
+        <meshStandardMaterial color={palette.trunk} roughness={0.9} metalness={0.02} />
+      </mesh>
+
+      {/* Capas en cono (clásico, esbelto, neón, minimal) */}
+      {tiers.map((t, i) => {
+        const color = palette.foliage[i % palette.foliage.length];
+        if (config.shape === 'neon') {
+          return (
+            <group key={i} position={[0, t.y, 0]} rotation={[0, i * 0.7, 0]}>
+              <mesh castShadow={false} onClick={handleClick}>
+                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+                <meshStandardMaterial
+                  color="#0b0722"
+                  roughness={0.35}
+                  metalness={0.55}
+                  transparent
+                  opacity={0.86}
+                />
+              </mesh>
+              <mesh onClick={handleClick} scale={1.005}>
+                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+                <meshBasicMaterial color={color} wireframe toneMapped={false} />
+              </mesh>
+              <mesh scale={1.014} raycast={() => null}>
+                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+                <meshBasicMaterial
+                  color={color}
+                  wireframe
+                  transparent
+                  opacity={0.4}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                  toneMapped={false}
+                />
+              </mesh>
+            </group>
+          );
+        }
+        return (
+          <mesh
+            key={i}
+            castShadow
+            receiveShadow
+            position={[0, t.y, 0]}
+            rotation={[0, i * 0.7, 0]}
+            onClick={handleClick}
+          >
+            <coneGeometry args={[t.r, t.h, radial, 1, false]} />
+            <meshStandardMaterial
+              color={color}
+              roughness={0.72}
+              metalness={0.03}
+              flatShading={flat}
+            />
+          </mesh>
+        );
+      })}
+
+      {/* Forma nube: esferas achatadas */}
+      {config.shape === 'nube' &&
+        PUFFS.map((p, i) => (
+          <mesh
+            key={i}
+            castShadow
+            receiveShadow
+            position={[0, p.y, 0]}
+            scale={[p.r, p.r * PUFF_SY, p.r]}
+            onClick={handleClick}
+          >
+            <sphereGeometry args={[1, 24, 18]} />
+            <meshStandardMaterial
+              color={palette.foliage[i % palette.foliage.length]}
+              roughness={0.78}
+              metalness={0.02}
+            />
+          </mesh>
+        ))}
+
+      {/* Forma voxel: cubos instanciados */}
+      {config.shape === 'voxel' && voxel.length > 0 && (
+        <Instances limit={voxel.length} castShadow receiveShadow onClick={handleClick}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial roughness={0.75} metalness={0.03} />
+          {voxel.map((v, i) => (
+            <Instance key={i} position={v.pos} scale={v.s} color={v.color} />
+          ))}
+        </Instances>
+      )}
+
+      <Ornaments config={config} seed={seed} def={def} />
+      <Lights config={config} def={def} />
+      <Topper config={config} def={def} palette={palette} />
+    </group>
+  );
+}

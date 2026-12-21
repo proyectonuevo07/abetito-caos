@@ -1,0 +1,1060 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Brand } from '../components/Brand';
+import { GiftCard } from '../components/GiftCard';
+import { GiftForm } from '../components/GiftForm';
+import { Modal } from '../components/Modal';
+import { TreeScene } from '../components/scene/TreeScene';
+import { MAX_VISIBLE_GIFTS } from '../components/scene/GiftsPile';
+import { backend, backendMode } from '../lib/backend';
+import { BackendError, friendlyError } from '../lib/errors';
+import { getOwnerCode, normalizeCode, saveOwnerCode } from '../lib/code';
+import {
+  CAOS_EFFECTS,
+  CAOS_MAP,
+  GIFT_TYPE_MAP,
+  REACTION_EMOJIS,
+  formatDateLong,
+  resolveConfig,
+} from '../lib/presets';
+import { BRAND } from '../lib/brand';
+import type { CaosEffectId, GiftInput, GiftRecord, TreeConfig, TreeRecord } from '../lib/types';
+import { audio } from '../lib/audio';
+import { burstFromElement, fireConfetti, rainConfetti } from '../lib/confetti';
+import { downloadPoster } from '../lib/poster';
+import { copyText, shareLink } from '../lib/clipboard';
+import { setFloatHandler, toast } from '../lib/bus';
+import { timeAgo } from '../lib/random';
+
+interface FloatItem {
+  id: number;
+  emoji: string;
+  left: number;
+  drift: number;
+  scale: number;
+}
+
+let floatSeq = 0;
+
+function formatCountdown(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (d > 0) return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`;
+}
+
+const KONAMI = [
+  'ArrowUp',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowLeft',
+  'ArrowRight',
+  'b',
+  'a',
+];
+
+export function TreeView() {
+  const { slug = '' } = useParams();
+  const navigate = useNavigate();
+
+  const [tree, setTree] = useState<TreeRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [gifts, setGifts] = useState<GiftRecord[]>([]);
+  const [messages, setMessages] = useState<Record<string, string>>({});
+  const [ownerCode, setOwnerCode] = useState<string | null>(() => getOwnerCode(slug));
+  const [isOwner, setIsOwner] = useState(false);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [active, setActive] = useState<{ gift: GiftRecord; message: string } | null>(null);
+  const [caos, setCaos] = useState(false);
+  const [effect, setEffect] = useState<{ id: CaosEffectId; key: number } | null>(null);
+  const [egg, setEgg] = useState<Partial<TreeConfig> | null>(null);
+  const [floaties, setFloaties] = useState<FloatItem[]>([]);
+  const [ambientOn, setAmbientOn] = useState(false);
+  const [muted, setMuted] = useState(audio.isMuted());
+  const [ownerPanel, setOwnerPanel] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [shake, setShake] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const lastEffect = useRef<CaosEffectId | null>(null);
+  const effectKey = useRef(0);
+  const clickTimes = useRef<number[]>([]);
+  const konamiPos = useRef(0);
+  const eggTimer = useRef<number | null>(null);
+  const shakeTimer = useRef<number | null>(null);
+
+  /* ------------------------------ carga ------------------------------ */
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setLoadError(null);
+    setTree(null);
+    setGifts([]);
+    setMessages({});
+    setIsOwner(false);
+    setOwnerCode(getOwnerCode(slug));
+    (async () => {
+      try {
+        const t = await backend.getTree(slug);
+        if (!alive) return;
+        if (!t) {
+          setLoadError('not_found');
+          setLoading(false);
+          return;
+        }
+        setTree(t);
+        const gs = await backend.getGifts(t);
+        if (!alive) return;
+        setGifts([...gs].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+        setLoading(false);
+      } catch (e) {
+        if (!alive) return;
+        setLoadError(friendlyError(e));
+        setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [slug]);
+
+  /* --------------------- validar código de dueño --------------------- */
+  useEffect(() => {
+    let alive = true;
+    if (!ownerCode) {
+      setIsOwner(false);
+      return;
+    }
+    backend
+      .getTreeByCode(ownerCode)
+      .then((t) => {
+        if (alive) setIsOwner(!!t && t.slug === slug);
+      })
+      .catch(() => {
+        if (alive) setIsOwner(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [ownerCode, slug]);
+
+  /* --------------------------- reloj / fecha -------------------------- */
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  /* ------------------------- título del documento --------------------- */
+  useEffect(() => {
+    document.title = tree ? `${tree.title} · ${BRAND}` : `${BRAND} · Tu arbolito 3D de regalos`;
+    return () => {
+      document.title = `${BRAND} · Tu arbolito 3D de regalos`;
+    };
+  }, [tree?.title]);
+
+  /* --------------------------- realtime regalos ----------------------- */
+  const treeId = tree?.id ?? '';
+  const treeSlug = tree?.slug ?? '';
+  useEffect(() => {
+    if (!treeId || !treeSlug) return;
+    return backend.subscribeGifts(
+      { id: treeId, slug: treeSlug },
+      {
+        onInsert: (g) =>
+          setGifts((prev) =>
+            prev.some((x) => x.id === g.id)
+              ? prev
+              : [...prev, g].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+          ),
+        onUpdate: (g) =>
+          setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, ...g } : x))),
+        onDelete: (id) => {
+          setGifts((prev) => prev.filter((x) => x.id !== id));
+          setHoveredId((h) => (h === id ? null : h));
+          setMessages((m) => {
+            if (!(id in m)) return m;
+            const n = { ...m };
+            delete n[id];
+            return n;
+          });
+        },
+      },
+    );
+  }, [treeId, treeSlug]);
+
+  /* ------------------------- emojis flotantes ------------------------- */
+  const pushFloat = useCallback((emoji: string) => {
+    const id = ++floatSeq;
+    const left = 12 + Math.random() * 76;
+    const drift = (Math.random() - 0.5) * 90;
+    const scale = 0.85 + Math.random() * 0.55;
+    setFloaties((f) => [...f.slice(-26), { id, emoji, left, drift, scale }]);
+    window.setTimeout(() => {
+      setFloaties((f) => f.filter((x) => x.id !== id));
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    setFloatHandler(pushFloat);
+    return () => setFloatHandler(null);
+  }, [pushFloat]);
+
+  useEffect(() => {
+    if (!treeSlug) return;
+    return backend.subscribeReactions(treeSlug, (emoji) => pushFloat(emoji));
+  }, [treeSlug, pushFloat]);
+
+  useEffect(() => {
+    return () => {
+      audio.setAmbient(null);
+      if (eggTimer.current) window.clearTimeout(eggTimer.current);
+      if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+    };
+  }, []);
+
+  /* ------------------------------ derivados --------------------------- */
+  const sceneCfg = useMemo(() => resolveConfig(tree?.config), [tree?.config]);
+  const openAtMs = tree ? new Date(tree.open_at).getTime() : Number.MAX_SAFE_INTEGER;
+  const isOpenNow = !!tree && nowTick >= openAtMs;
+  const canOpen = isOpenNow || isOwner;
+  const musicTrack = tree?.config?.music ?? 'ninguna';
+  const link = tree ? shareLink(tree.slug) : '';
+
+  const giftNames = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const g of gifts) {
+      const name = g.author_name.trim();
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(name);
+      }
+    }
+    return out;
+  }, [gifts]);
+
+  const hoveredGift = hoveredId ? gifts.find((g) => g.id === hoveredId) ?? null : null;
+  const lockedCount = gifts.filter((g) => messages[g.id] === undefined).length;
+
+  const sceneOverride = useMemo<Partial<TreeConfig> | null>(() => {
+    const o: Partial<TreeConfig> = {};
+    let any = false;
+    if (effect) {
+      const id = effect.id;
+      if (id === 'arcoiris') {
+        o.palette = 'arcoiris';
+        any = true;
+      } else if (id === 'alien') {
+        o.palette = 'alien';
+        o.topper = 'alien';
+        any = true;
+      } else if (id === 'ventisca') {
+        o.snow = 100;
+        any = true;
+      } else if (id === 'confeti') {
+        o.particles = 'confeti';
+        any = true;
+      } else if (id === 'emojis') {
+        o.particles = 'emojis';
+        any = true;
+      } else if (id === 'disco') {
+        o.lightColor = 'rgb';
+        any = true;
+      }
+    }
+    if (egg) {
+      Object.assign(o, egg);
+      any = true;
+    }
+    return any ? o : null;
+  }, [effect, egg]);
+
+  /* ----------------------- abrir regalos ya abiertos ------------------ */
+  useEffect(() => {
+    if (!tree && !treeId) return;
+    if (!tree) return;
+    if (!(isOwner || nowTick >= openAtMs)) return;
+    const pending = gifts.filter((g) => g.opened_at && messages[g.id] === undefined);
+    if (pending.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      for (const g of pending) {
+        try {
+          const res = await backend.openGift(tree.slug, g.id, isOwner ? ownerCode ?? undefined : undefined);
+          if (cancelled) return;
+          setMessages((m) => (m[g.id] !== undefined ? m : { ...m, [g.id]: res.message }));
+          break; // el siguiente se pide en la próxima pasada
+        } catch {
+          break;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [gifts, messages, isOwner, ownerCode, tree, openAtMs, nowTick]);
+
+  /* ----------------------------- modo caos ---------------------------- */
+  useEffect(() => {
+    if (!caos) {
+      setEffect(null);
+      return;
+    }
+    let cancelled = false;
+    const timeouts: number[] = [];
+    const run = () => {
+      if (cancelled) return;
+      const pool = CAOS_EFFECTS.map((e) => e.id).filter((id) => id !== lastEffect.current);
+      const id = pool[Math.floor(Math.random() * pool.length)];
+      lastEffect.current = id;
+      setEffect({ id, key: ++effectKey.current });
+      audio.unlock();
+      audio.play(id === 'terremoto' ? 'boom' : id === 'alien' || id === 'arcoiris' ? 'magic' : 'whoosh');
+      if (id === 'confeti') {
+        fireConfetti({ count: 160, power: 19, emojis: ['🎉', '🎊', '🎁', '✨'] });
+      }
+      timeouts.push(
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setEffect(null);
+          timeouts.push(window.setTimeout(run, 850));
+        }, 4200),
+      );
+    };
+    run();
+    return () => {
+      cancelled = true;
+      timeouts.forEach((t) => window.clearTimeout(t));
+      setEffect(null);
+    };
+  }, [caos]);
+
+  /* --------------------------- huevos de pascua ----------------------- */
+  const triggerEgg = useCallback(
+    (override: Partial<TreeConfig>, msg: string, emojis: string[]) => {
+      setEgg(override);
+      toast(msg);
+      audio.unlock();
+      audio.play('magic');
+      rainConfetti(2600, { emojis, rate: 85 });
+      if (eggTimer.current) window.clearTimeout(eggTimer.current);
+      eggTimer.current = window.setTimeout(() => setEgg(null), 12000);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (key === KONAMI[konamiPos.current]) {
+        konamiPos.current += 1;
+        if (konamiPos.current === KONAMI.length) {
+          konamiPos.current = 0;
+          triggerEgg(
+            { palette: 'alien', topper: 'alien', snow: 0, particles: 'emojis' },
+            '👽 ¡Los aliens secuestraron el árbol! (código Konami desbloqueado)',
+            ['👽', '🛸', '💚', '✨', '🪐'],
+          );
+        }
+      } else {
+        konamiPos.current = key === KONAMI[0] ? 1 : 0;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [triggerEgg]);
+
+  const handleTreeClick = () => {
+    audio.unlock();
+    audio.play('pop');
+    const now = performance.now();
+    const arr = clickTimes.current.filter((t) => now - t < 2500);
+    arr.push(now);
+    clickTimes.current = arr;
+    if (arr.length >= 7) {
+      clickTimes.current = [];
+      triggerEgg({ palette: 'arcoiris' }, '🌈 ¡MODO ARCOÍRIS SECRETO! (7 clics en el árbol)', [
+        '🌈',
+        '🦄',
+        '✨',
+        '💖',
+        '🎉',
+      ]);
+    }
+  };
+
+  /* ------------------------------ acciones ---------------------------- */
+  const triggerShake = (ms = 1000) => {
+    if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+    setShake(false);
+    shakeTimer.current = window.setTimeout(() => {
+      setShake(true);
+      shakeTimer.current = window.setTimeout(() => setShake(false), ms);
+    }, 20);
+  };
+
+  const celebrateGift = (g: GiftRecord, light = false) => {
+    const stage = stageRef.current;
+    switch (g.gift_type) {
+      case 'bomba':
+        audio.play('boom');
+        burstFromElement(stage, {
+          count: light ? 140 : 280,
+          power: 23,
+          emojis: ['💥', '🎉', '🎊', '💣'],
+        });
+        rainConfetti(1300, { rate: 80 });
+        triggerShake(1100);
+        if (!light) toast('💣 ¡BOOM! Regalo bomba detonado');
+        break;
+      case 'carbon':
+        audio.play('womp');
+        if (!light) toast('🪨 ...era carbón. ¡Alguien se portó mal! 😂');
+        break;
+      case 'musica':
+        audio.play('open');
+        audio.playTune(g.song ?? 'navidad');
+        if (!light) toast('🎵 ¡Suena una cancioncita para ti!');
+        break;
+      case 'dorado':
+        audio.play('sparkle');
+        burstFromElement(stage, {
+          count: light ? 80 : 190,
+          power: 18,
+          colors: ['#ffd700', '#fff3b0', '#ffb800', '#ffffff', '#ffe066'],
+          emojis: ['✨', '⭐', '🌟'],
+        });
+        if (!light) toast('✨ ¡Un regalo dorado legendario!');
+        break;
+      default:
+        audio.play('open');
+        burstFromElement(stage, { count: light ? 55 : 110, power: 15 });
+        if (!light) toast('🎁 ¡Regalo abierto!');
+    }
+  };
+
+  const openGiftFlow = async (g: GiftRecord) => {
+    if (!tree) return;
+    audio.unlock();
+    if (messages[g.id] !== undefined) {
+      setActive({ gift: g, message: messages[g.id] });
+      return;
+    }
+    try {
+      const res = await backend.openGift(tree.slug, g.id, isOwner ? ownerCode ?? undefined : undefined);
+      setMessages((m) => ({ ...m, [g.id]: res.message }));
+      setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, opened_at: res.opened_at } : x)));
+      setActive({ gift: { ...g, opened_at: res.opened_at }, message: res.message });
+      if (res.just_opened) celebrateGift(g, false);
+    } catch (e) {
+      if (e instanceof BackendError && e.code === 'locked') {
+        audio.play('locked');
+        toast(`🔒 Este regalito se abre el ${formatDateLong(tree.open_at)}. ¡Vuelve ese día!`);
+      } else {
+        toast(friendlyError(e));
+      }
+    }
+  };
+
+  const addGift = async (input: GiftInput) => {
+    if (!tree) return;
+    audio.unlock();
+    const g = await backend.addGift(tree.slug, input);
+    setGifts((prev) =>
+      prev.some((x) => x.id === g.id)
+        ? prev
+        : [...prev, g].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    );
+    audio.play('pop');
+    fireConfetti({
+      x: window.innerWidth / 2,
+      y: window.innerHeight * 0.55,
+      count: 80,
+      power: 14,
+      emojis: ['🎁', '🎉', '✨', '🎄'],
+    });
+    toast(`🎁 ¡Listo, ${g.author_name}! Tu regalo ya está bajo el árbol.`);
+  };
+
+  const removeGift = async (g: GiftRecord) => {
+    if (!tree || !ownerCode) return;
+    if (!window.confirm(`¿Borrar el regalo de ${g.author_name}?`)) return;
+    try {
+      await backend.deleteGift(tree.slug, g.id, ownerCode);
+      setGifts((prev) => prev.filter((x) => x.id !== g.id));
+      setMessages((m) => {
+        if (!(g.id in m)) return m;
+        const n = { ...m };
+        delete n[g.id];
+        return n;
+      });
+      setActive(null);
+      toast('🗑️ Regalo borrado');
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  };
+
+  const openAll = async () => {
+    if (!tree || !isOwner || !ownerCode) return;
+    const pending = gifts.filter((g) => messages[g.id] === undefined);
+    if (pending.length === 0) {
+      toast('No hay regalos pendientes por abrir 🎁');
+      return;
+    }
+    let opened = 0;
+    for (const g of pending) {
+      try {
+        const res = await backend.openGift(tree.slug, g.id, ownerCode);
+        setMessages((m) => ({ ...m, [g.id]: res.message }));
+        setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, opened_at: res.opened_at } : x)));
+        if (res.just_opened) celebrateGift(g, true);
+        opened += 1;
+        await new Promise((r) => setTimeout(r, 550));
+      } catch (e) {
+        toast(friendlyError(e));
+        break;
+      }
+    }
+    if (opened > 0) {
+      toast(`🎉 Abriste ${opened} regalo${opened > 1 ? 's' : ''}. ¡Todos los mensajes están en la lista!`);
+      fireConfetti({ count: 200, power: 19, emojis: ['🎉', '🎁', '✨', '🎊'] });
+    }
+  };
+
+  const claimOwner = async () => {
+    const raw = window.prompt('Escribe tu código de dueño (ej. ABCD-2345):');
+    if (!raw) return;
+    const code = normalizeCode(raw);
+    try {
+      const t = await backend.getTreeByCode(code);
+      if (!t) {
+        toast('❌ Código no encontrado');
+        return;
+      }
+      if (t.slug !== slug) {
+        toast('Ese código pertenece a otro árbol 🙈');
+        return;
+      }
+      saveOwnerCode(slug, code);
+      setOwnerCode(code);
+      setIsOwner(true);
+      audio.unlock();
+      audio.play('success');
+      fireConfetti({ count: 100, power: 15 });
+      toast('👑 ¡Listo! Ya eres dueño de este árbol');
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  };
+
+  const react = (emoji: string) => {
+    if (!tree) return;
+    pushFloat(emoji);
+    backend.sendReaction(tree.slug, emoji);
+    audio.unlock();
+    audio.play('pop');
+  };
+
+  const toggleAmbient = () => {
+    if (!tree || musicTrack === 'ninguna') return;
+    audio.unlock();
+    if (ambientOn) {
+      audio.setAmbient(null);
+      setAmbientOn(false);
+    } else {
+      audio.setAmbient(musicTrack);
+      setAmbientOn(true);
+      audio.play('click');
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    audio.unlock();
+    audio.setMuted(next);
+    setMuted(next);
+  };
+
+  const poster = () => {
+    if (!tree) return;
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      toast('Espera a que cargue el árbol 🙈');
+      return;
+    }
+    const bg = sceneOverride?.background ?? sceneCfg.background;
+    const ok = downloadPoster({
+      canvas,
+      title: tree.title,
+      message: tree.message,
+      slug: tree.slug,
+      bg,
+      brand: BRAND,
+    });
+    if (ok) {
+      audio.unlock();
+      audio.play('sparkle');
+      toast('📸 ¡Postal descargada!');
+    } else {
+      toast('No se pudo crear la postal 😢');
+    }
+  };
+
+  const copyLink = async () => {
+    const ok = await copyText(link);
+    toast(ok ? '📋 Link copiado' : 'No se pudo copiar 🙈');
+  };
+
+  /* ------------------------------ render ------------------------------ */
+  if (loading) {
+    return (
+      <div className="tv-page">
+        <header className="topbar">
+          <Brand />
+        </header>
+        <div className="center-state">
+          <div className="loader">🎄</div>
+          <p>Cargando arbolito…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !tree) {
+    const notFound = loadError === 'not_found';
+    return (
+      <div className="tv-page">
+        <header className="topbar">
+          <Brand />
+        </header>
+        <div className="center-state">
+          <div className="state-card glass">
+            <div className="state-emoji">{notFound ? '🔍🎄' : '😵'}</div>
+            <h2>{notFound ? 'No encontramos este arbolito' : 'Algo salió mal'}</h2>
+            <p>{notFound ? 'Puede que el link esté mal escrito o que el árbol ya no exista.' : loadError}</p>
+            <div className="cta-row">
+              <Link to="/crear" className="btn btn-primary">🎄 Crear el mío</Link>
+              <Link to="/" className="btn btn-secondary">Volver al inicio</Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const stageClass = [
+    'stage',
+    effect?.id === 'terremoto' || shake ? 'fx-shake' : '',
+    effect?.id === 'disco' ? 'fx-disco' : '',
+    caos ? 'is-caos' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const visibleGifts = gifts.slice(0, MAX_VISIBLE_GIFTS);
+  const resultingBg = sceneOverride?.background ?? sceneCfg.background;
+  void resultingBg;
+
+  return (
+    <div className="tv-page">
+      <header className="topbar">
+        <Brand />
+        <div className="topbar-right">
+          {backendMode === 'local' && (
+            <span
+              className="pill pill-warn"
+              title="Los datos solo se guardan en este navegador. Configura Supabase para compartir con un link real."
+            >
+              🟡 Modo demo local
+            </span>
+          )}
+          {!isOwner && (
+            <button className="btn btn-ghost btn-sm" onClick={claimOwner}>
+              🔑 Soy el dueño
+            </button>
+          )}
+          <Link to="/crear" className="btn btn-primary btn-sm">
+            ＋ Crear el mío
+          </Link>
+        </div>
+      </header>
+
+      <div className="tv-hero">
+        <h1 className="tv-title">{tree.title}</h1>
+        {tree.message && <p className="tv-message">{tree.message}</p>}
+      </div>
+
+      <section className="stage-wrap">
+        <div ref={stageRef} className={stageClass}>
+          <TreeScene
+            config={sceneCfg}
+            gifts={visibleGifts}
+            interactive
+            effect={effect?.id ?? null}
+            override={sceneOverride}
+            onGiftClick={openGiftFlow}
+            onGiftHover={setHoveredId}
+            onTreeClick={handleTreeClick}
+            onCreated={(_, canvas) => {
+              canvasRef.current = canvas;
+            }}
+            seed={tree.slug}
+            hoveredId={hoveredId}
+            className="stage-canvas"
+          />
+
+          <div className="stage-top-left">
+            <div className="glass-pill live-pill">
+              <span className="live-dot" /> En vivo · {gifts.length} regalo{gifts.length === 1 ? '' : 's'}
+            </div>
+            {giftNames.length > 0 && (
+              <div className="names-pill glass-pill" title="Personas que ya dejaron regalo">
+                🎁 {giftNames.slice(0, 8).join(' · ')}
+                {giftNames.length > 8 ? ` +${giftNames.length - 8}` : ''}
+              </div>
+            )}
+          </div>
+
+          <div className="stage-top-right">
+            {musicTrack !== 'ninguna' && (
+              <button
+                type="button"
+                className={`icon-pill ${ambientOn ? 'is-on' : ''}`}
+                onClick={toggleAmbient}
+                title="Prender o apagar la música ambiental"
+              >
+                {ambientOn ? '⏸️' : '🎵'} <span className="icon-pill-label">{ambientOn ? 'Música' : 'Poner música'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-pill"
+              onClick={toggleMute}
+              title={muted ? 'Quitar silencio' : 'Silenciar todo'}
+              aria-label={muted ? 'Quitar silencio' : 'Silenciar todo'}
+            >
+              {muted ? '🔕' : '🔔'}
+            </button>
+            <button type="button" className="icon-pill" onClick={poster} title="Descargar postal PNG de tu árbol">
+              📸 <span className="icon-pill-label">Postal</span>
+            </button>
+            <button
+              type="button"
+              className={`icon-pill caos-btn ${caos ? 'is-on' : ''}`}
+              onClick={() => {
+                const next = !caos;
+                setCaos(next);
+                if (next) {
+                  audio.unlock();
+                  fireConfetti({ count: 90, power: 15, emojis: ['🎲', '🤪', '🎉', '🌈', '👽'] });
+                  toast('🎲 ¡MODO CAOS ACTIVADO! Que empiece el desmadre…');
+                } else {
+                  toast('😌 Modo caos desactivado. Todo en calma.');
+                }
+              }}
+              title="Cada pocos segundos pasa algo raro"
+            >
+              {caos ? '🛑' : '🎲'} <span className="icon-pill-label">{caos ? 'Caos: ON' : 'Modo caos'}</span>
+            </button>
+          </div>
+
+          <div className="reactions" role="group" aria-label="Reacciones en vivo">
+            {REACTION_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className="reaction-btn"
+                onClick={() => react(emoji)}
+                title="Reaccionar (lo ven todos en vivo)"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+
+          {effect && (
+            <div key={effect.key} className="effect-badge">
+              🎲 {CAOS_MAP[effect.id].emoji} {CAOS_MAP[effect.id].label}
+            </div>
+          )}
+
+          {egg && !effect && (
+            <div className="effect-badge effect-egg">👽✨ Huevo de pascua activo</div>
+          )}
+
+          <div className="countdown-pill glass-pill">
+            {isOpenNow ? (
+              lockedCount > 0 ? (
+                <span className="countdown-open">🎉 ¡Ya se pueden abrir los regalos!</span>
+              ) : (
+                <span>🎄 {gifts.length > 0 ? '¡Todos los regalos abiertos!' : 'Los regalos se abren el ' + formatDateLong(tree.open_at)}</span>
+              )
+            ) : isOwner ? (
+              <span>👑 Puedes abrir los regalos cuando quieras</span>
+            ) : (
+              <span>
+                ⏳ Los regalos se abren en <b>{formatCountdown(openAtMs - nowTick)}</b>
+              </span>
+            )}
+          </div>
+
+          {hoveredGift ? (
+            <div className="hover-chip">
+              🎁 Regalo de <b>{hoveredGift.author_name}</b> · {GIFT_TYPE_MAP[hoveredGift.gift_type].label} ·{' '}
+              {messages[hoveredGift.id] !== undefined
+                ? 'abierto ✨ (toca para releer)'
+                : canOpen
+                  ? 'toca para abrir'
+                  : 'mensaje secreto 🔒'}
+            </div>
+          ) : (
+            <div className="stage-hint">Arrastra para girar · toca un regalo para abrirlo</div>
+          )}
+
+          <div className="float-layer" aria-hidden="true">
+            {floaties.map((f) => (
+              <span
+                key={f.id}
+                className="floating-emoji"
+                style={{
+                  left: `${f.left}%`,
+                  ['--drift' as string]: `${f.drift}px`,
+                  ['--fscale' as string]: f.scale,
+                }}
+              >
+                {f.emoji}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {isOwner && (
+        <div className="owner-bar glass">
+          <div className="owner-tag">
+            👑 <b>Eres el dueño</b> de este árbol
+          </div>
+          <div className="owner-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(`/crear?editar=${tree.slug}`)}>
+              ✏️ Editar diseño
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={openAll}>
+              🎁 Abrir todos ({lockedCount})
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOwnerPanel(true)}>
+              📦 Panel
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={copyLink}>
+              🔗 Copiar link
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCode((s) => !s)}>
+              {showCode ? `🔑 ${ownerCode}` : '🔑 Ver código'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="tv-grid">
+        <section className="gifts-panel glass">
+          <div className="panel-head">
+            <h2>
+              🎁 Regalos bajo el árbol <span className="count-badge">{gifts.length}</span>
+            </h2>
+            <p className="panel-sub">
+              {gifts.length === 0
+                ? 'Todavía no hay regalos. ¡Sé la primera persona en dejar uno!'
+                : isOpenNow
+                  ? '¡Ya se pueden abrir! Toca cualquiera para leer su mensaje.'
+                  : isOwner
+                    ? 'Como dueño puedes abrirlos antes de tiempo. Los nombres los ve todo el mundo; los mensajes siguen siendo secretos para los demás.'
+                    : `Los nombres los ve todo el mundo ✨ Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
+            </p>
+            {gifts.length > MAX_VISIBLE_GIFTS && (
+              <p className="hint">
+                En el árbol 3D se muestran los primeros {MAX_VISIBLE_GIFTS} regalos; aquí abajo están todos.
+              </p>
+            )}
+          </div>
+
+          {gifts.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-emoji">🎄</div>
+              <h3>Aún no hay regalos…</h3>
+              <p>
+                Elige tu regalo, escribe un mensajito secreto (o una broma) y aparecerá debajo del árbol{' '}
+                <b>al instante</b> para que todos lo vean.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => document.getElementById('dejar-regalo')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              >
+                Dejar mi regalo ↓
+              </button>
+            </div>
+          ) : (
+            <div className="gift-list">
+              {[...gifts].reverse().map((g) => (
+                <GiftCard
+                  key={g.id}
+                  gift={g}
+                  message={messages[g.id]}
+                  canOpen={canOpen}
+                  openAt={tree.open_at}
+                  isOwner={isOwner}
+                  highlighted={hoveredId === g.id}
+                  onHover={setHoveredId}
+                  onOpen={openGiftFlow}
+                  onDelete={isOwner ? removeGift : undefined}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <aside className="gift-form-panel glass" id="dejar-regalo">
+          <GiftForm onSubmit={addGift} maxedOut={gifts.length >= 150} />
+        </aside>
+      </main>
+
+      <footer className="footer">
+        <div>
+          <b>{BRAND}</b> · {tree.title}
+        </div>
+        <div className="muted">Regalos en tiempo real · {gifts.length} bajo el árbol</div>
+      </footer>
+
+      {/* ---------- Modal: regalo revelado ---------- */}
+      <Modal open={!!active} onClose={() => setActive(null)} className={`gift-modal gift-modal-${active?.gift.gift_type ?? 'normal'}`}>
+        {active &&
+          (() => {
+            const t = GIFT_TYPE_MAP[active.gift.gift_type] ?? GIFT_TYPE_MAP.normal;
+            const title =
+              active.gift.gift_type === 'bomba'
+                ? '💥 ¡BOOM! Tenías un regalo bomba'
+                : active.gift.gift_type === 'carbon'
+                  ? '🪨 ...era carbón 😈'
+                  : active.gift.gift_type === 'musica'
+                    ? '🎵 Un regalito musical'
+                    : active.gift.gift_type === 'dorado'
+                      ? '✨ ¡Un regalo dorado legendario!'
+                      : active.gift.gift_type === 'carta'
+                        ? '💌 Una carta para ti'
+                        : '🎁 ¡Un regalo para ti!';
+            return (
+              <div className="gift-reveal">
+                <div className="gift-reveal-emoji">{t.emoji}</div>
+                <div className="gift-reveal-type">{t.label}</div>
+                <h3 className="gift-reveal-title">{title}</h3>
+                <p className="gift-reveal-from">
+                  De parte de <b>{active.gift.author_name}</b> · {timeAgo(active.gift.created_at)}
+                </p>
+                <blockquote className="gift-reveal-msg">“{active.message}”</blockquote>
+                {active.gift.gift_type === 'musica' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      audio.unlock();
+                      audio.playTune(active.gift.song ?? 'navidad');
+                    }}
+                  >
+                    🎵 Volver a escuchar
+                  </button>
+                )}
+                <div className="gift-reveal-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => setActive(null)}>
+                    Cerrar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setActive(null);
+                      document.getElementById('dejar-regalo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                  >
+                    Dejar otro regalo 🎁
+                  </button>
+                  {isOwner && (
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeGift(active.gift)}>
+                      🗑️ Borrar
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+      </Modal>
+
+      {/* ---------- Modal: panel del dueño ---------- */}
+      <Modal open={ownerPanel} onClose={() => setOwnerPanel(false)} className="owner-modal">
+        <div className="owner-panel">
+          <div className="panel-head-row">
+            <h3>📦 Panel de dueño</h3>
+            <button type="button" className="icon-btn" onClick={() => setOwnerPanel(false)} aria-label="Cerrar">
+              ✕
+            </button>
+          </div>
+          <p className="panel-sub">
+            Aquí ves todos los mensajes y puedes moderar. “Abrir” revela ese regalo ya, con su efecto.
+          </p>
+          <div className="owner-list">
+            {gifts.length === 0 && <p className="muted">Todavía no hay regalos.</p>}
+            {[...gifts].reverse().map((g) => {
+              const t = GIFT_TYPE_MAP[g.gift_type] ?? GIFT_TYPE_MAP.normal;
+              const msg = messages[g.id];
+              return (
+                <div key={g.id} className="owner-row">
+                  <div className="owner-row-main">
+                    <div className="owner-row-title">
+                      <span>{t.emoji}</span> <b>{g.author_name}</b>{' '}
+                      <span className="muted">
+                        · {t.label} · {timeAgo(g.created_at)}
+                      </span>
+                    </div>
+                    {msg !== undefined ? (
+                      <p className="owner-row-msg">“{msg}”</p>
+                    ) : (
+                      <p className="owner-row-locked">🔒 Mensaje sin abrir</p>
+                    )}
+                  </div>
+                  <div className="owner-row-actions">
+                    {msg === undefined && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() => {
+                          setOwnerPanel(false);
+                          void openGiftFlow(g);
+                        }}
+                      >
+                        Abrir
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-danger btn-xs" onClick={() => removeGift(g)}>
+                      Borrar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
