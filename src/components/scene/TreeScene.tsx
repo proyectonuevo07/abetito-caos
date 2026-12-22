@@ -14,12 +14,18 @@ interface CameraRigProps {
   interactive: boolean;
   autoRotate: boolean;
   speed: number;
+  /** Encuadre perfecto para la foto que se comparte (de frente y con zoom). */
+  poster?: boolean;
 }
 
-function CameraRig({ interactive, autoRotate, speed }: CameraRigProps) {
+/** Posición del encuadre de postal: de frente, copete centrado y un poco de zoom. */
+const POSTER_CAM = { pos: [0, 3.05, 9.2] as [number, number, number], target: [0, 2.5, 0] as [number, number, number] };
+
+function CameraRig({ interactive, autoRotate, speed, poster = false }: CameraRigProps) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera, size } = useThree();
   const inited = useRef(false);
+  const saved = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
 
   useEffect(() => {
     if (inited.current) return;
@@ -31,21 +37,41 @@ function CameraRig({ interactive, autoRotate, speed }: CameraRigProps) {
     controls.current?.update();
   }, [camera, size]);
 
+  // Encuadre de postal: guarda la vista del usuario, se pone de frente con zoom
+  // y al terminar la devuelve tal cual.
+  useEffect(() => {
+    const c = controls.current;
+    if (!c) return;
+    if (poster) {
+      if (!saved.current) {
+        saved.current = { pos: camera.position.clone(), target: c.target.clone() };
+      }
+      camera.position.set(...POSTER_CAM.pos);
+      c.target.set(...POSTER_CAM.target);
+      c.update();
+    } else if (saved.current) {
+      camera.position.copy(saved.current.pos);
+      c.target.copy(saved.current.target);
+      c.update();
+      saved.current = null;
+    }
+  }, [poster, camera]);
+
   return (
     <OrbitControls
       ref={controls}
       makeDefault
       target={[0, 2.6, 0]}
       enablePan={false}
-      enableZoom={interactive}
-      enableRotate={interactive}
+      enableZoom={interactive && !poster}
+      enableRotate={interactive && !poster}
       minDistance={5.5}
       maxDistance={22}
       minPolarAngle={0.25}
       maxPolarAngle={Math.PI / 2 - 0.03}
       autoRotate={autoRotate}
       autoRotateSpeed={speed}
-      enableDamping
+      enableDamping={!poster}
       dampingFactor={0.08}
       rotateSpeed={0.75}
       zoomSpeed={0.8}
@@ -107,6 +133,11 @@ export interface TreeSceneProps {
   giftDropAt?: Record<string, number>;
   /** Activa el vaivén de grabación para la historia en video. */
   storySweep?: StorySweep | null;
+  /**
+   * Pose de postal: cámara de frente con zoom, todas las luces encendidas y el
+   * copete quieto de frente. Se usa solo para capturar la foto que se comparte.
+   */
+  posterMode?: boolean;
 }
 
 export function TreeScene({
@@ -124,12 +155,13 @@ export function TreeScene({
   className = '',
   giftDropAt,
   storySweep = null,
+  posterMode = false,
 }: TreeSceneProps) {
   const cfg = useMemo(() => resolveConfig({ ...config, ...(override ?? {}) }), [config, override]);
   const bg = BACKGROUNDS[cfg.background];
   const mobile = useMemo(() => isMobileViewport(), []);
   const rotateSpeed = effect === 'giro' ? 9 : 0.85;
-  const shouldRotate = cfg.autoRotate && !storySweep;
+  const shouldRotate = cfg.autoRotate && !storySweep && !posterMode;
   const dark = bg.dark;
 
   return (
@@ -155,7 +187,7 @@ export function TreeScene({
           onCreated?.(state.gl, state.gl.domElement);
         }}
       >
-        <CameraRig interactive={interactive} autoRotate={shouldRotate} speed={rotateSpeed} />
+        <CameraRig interactive={interactive} autoRotate={shouldRotate} speed={rotateSpeed} poster={posterMode} />
         <ambientLight intensity={dark ? 0.72 : 0.85} />
         <hemisphereLight args={dark ? ['#c9d8ff', '#352249', 0.75] : ['#ffffff', '#e9e3d4', 0.85]} />
         <directionalLight
@@ -188,7 +220,7 @@ export function TreeScene({
         )}
 
         <SweepTurntable sweep={storySweep}>
-          <Tree config={cfg} seed={seed} effect={effect} onTreeClick={onTreeClick} />
+          <Tree config={cfg} seed={seed} effect={effect} onTreeClick={onTreeClick} posterMode={posterMode} />
           {gifts && gifts.length > 0 && (
             <GiftsPile
               gifts={gifts}
@@ -197,6 +229,7 @@ export function TreeScene({
               onGiftHover={onGiftHover}
               onGiftClick={onGiftClick}
               dropAt={giftDropAt}
+              showNames={!posterMode}
             />
           )}
           <Ground config={cfg} />

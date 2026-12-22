@@ -259,9 +259,11 @@ interface TopperProps {
   config: TreeConfig;
   def: ShapeDef;
   palette?: PaletteDef;
+  /** Para la foto: quieto y de frente. */
+  still?: boolean;
 }
 
-export function Topper({ config, def, palette }: TopperProps) {
+export function Topper({ config, def, palette, still = false }: TopperProps) {
   const pal = palette ?? PALETTES[config.palette];
   const group = useRef<THREE.Group>(null);
   const y = useMemo(() => def.top + 0.3, [def.top]);
@@ -269,6 +271,11 @@ export function Topper({ config, def, palette }: TopperProps) {
   useFrame((state) => {
     const g = group.current;
     if (!g) return;
+    if (still) {
+      g.rotation.set(0, 0, 0);
+      g.position.y = y;
+      return;
+    }
     const t = state.clock.elapsedTime;
     // Balanceo muy leve: el copete se ve casi siempre de frente, como en Abeto.
     g.rotation.y = Math.sin(t * 1.0) * 0.2;

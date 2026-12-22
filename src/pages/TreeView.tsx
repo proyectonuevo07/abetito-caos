@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
-import { GiftCard } from '../components/GiftCard';
 import { GiftForm } from '../components/GiftForm';
 import { Modal } from '../components/Modal';
 import { TreeScene, type StorySweep } from '../components/scene/TreeScene';
@@ -37,6 +36,21 @@ import { timeAgo } from '../lib/random';
 /** Vaivén de la historia en video: duración del loop y ángulo hacia cada lado. */
 const STORY_VIDEO_MS = 7200;
 const STORY_SWEEP_RANGE = 1.35;
+
+/**
+ * Regalitos de muestra para la foto que se comparte: si el árbol todavía no
+ * tiene regalos (recién creado), la postal se ve llena y variada como el inicio.
+ */
+const POSTER_GIFTS: GiftRecord[] = [
+  { id: 'poster-1', tree_id: 'poster', author_name: 'Ana', gift_type: 'normal', wrap_color: 'rosa', ribbon_color: 'blanco', song: null, created_at: '2026-12-20T10:00:00.000Z', opened_at: null },
+  { id: 'poster-2', tree_id: 'poster', author_name: 'Beto', gift_type: 'bomba', wrap_color: 'rojo', ribbon_color: 'negro', song: null, created_at: '2026-12-20T10:05:00.000Z', opened_at: null },
+  { id: 'poster-3', tree_id: 'poster', author_name: 'Sofi', gift_type: 'dorado', wrap_color: 'dorado', ribbon_color: 'blanco', song: null, created_at: '2026-12-20T10:10:00.000Z', opened_at: null },
+  { id: 'poster-4', tree_id: 'poster', author_name: 'Luis', gift_type: 'musica', wrap_color: 'morado', ribbon_color: 'dorado', song: 'navidad', created_at: '2026-12-20T10:15:00.000Z', opened_at: null },
+  { id: 'poster-5', tree_id: 'poster', author_name: 'Karla', gift_type: 'carta', wrap_color: 'blanco', ribbon_color: 'rojo', song: null, created_at: '2026-12-20T10:20:00.000Z', opened_at: null },
+  { id: 'poster-6', tree_id: 'poster', author_name: 'Luna', gift_type: 'normal', wrap_color: 'cian', ribbon_color: 'rosa', song: null, created_at: '2026-12-20T10:30:00.000Z', opened_at: null },
+  { id: 'poster-7', tree_id: 'poster', author_name: 'Max', gift_type: 'normal', wrap_color: 'naranja', ribbon_color: 'negro', song: null, created_at: '2026-12-20T10:35:00.000Z', opened_at: null },
+  { id: 'poster-8', tree_id: 'poster', author_name: 'Tu 😈', gift_type: 'carbon', wrap_color: 'negro', ribbon_color: 'plata', song: null, created_at: '2026-12-20T10:40:00.000Z', opened_at: null },
+];
 
 interface StoryVideoState {
   url: string;
@@ -111,6 +125,10 @@ export function TreeView() {
   const [videoPhase, setVideoPhase] = useState<StoryVideoPhase>('arming');
   const [videoResult, setVideoResult] = useState<StoryVideoState | null>(null);
   const [storySweep, setStorySweep] = useState<StorySweep | null>(null);
+  /** Pose de postal mientras se captura la foto que se comparte. */
+  const [posterMode, setPosterMode] = useState(false);
+  const [posterGifts, setPosterGifts] = useState<GiftRecord[] | null>(null);
+  const posterBusy = useRef(false);
   /** Instante de caída para regalos recién llegados (los que ya estaban no caen). */
   const [giftDropAt, setGiftDropAt] = useState<Record<string, number>>({});
   const knownGifts = useRef<Set<string>>(new Set());
@@ -683,16 +701,53 @@ export function TreeView() {
     setMuted(next);
   };
 
-  const poster = () => {
+  /**
+   * Captura el "mejor momento" del árbol para la foto: de frente, con zoom,
+   * todas las luces encendidas, el copete quieto y regalitos variados si aún
+   * no hay. No depende de cómo tenga la vista el usuario en ese momento.
+   */
+  const captureBestShot = async (): Promise<HTMLCanvasElement | null> => {
+    if (posterBusy.current) return null;
+    if (!canvasRef.current) return null;
+    posterBusy.current = true;
+    setPosterGifts(gifts.length === 0 ? POSTER_GIFTS : null);
+    setPosterMode(true);
+    try {
+      // Que React monte la pose y la escena pinte varios cuadros.
+      await new Promise((r) => window.setTimeout(r, 420));
+      await new Promise<void>((r) => {
+        let n = 0;
+        const tick = () => {
+          n += 1;
+          if (n >= 3) r();
+          else window.requestAnimationFrame(tick);
+        };
+        window.requestAnimationFrame(tick);
+      });
+      const src = canvasRef.current;
+      if (!src || src.width === 0 || src.height === 0) return null;
+      const copy = document.createElement('canvas');
+      copy.width = src.width;
+      copy.height = src.height;
+      copy.getContext('2d')?.drawImage(src, 0, 0);
+      return copy;
+    } finally {
+      setPosterMode(false);
+      setPosterGifts(null);
+      posterBusy.current = false;
+    }
+  };
+
+  const poster = async () => {
     if (!tree) return;
-    const canvas = canvasRef.current;
-    if (!canvas) {
+    const shot = await captureBestShot();
+    if (!shot) {
       toast('Espera a que cargue el árbol 🙈');
       return;
     }
     const bg = sceneOverride?.background ?? sceneCfg.background;
     const ok = downloadPoster({
-      canvas,
+      canvas: shot,
       title: tree.title,
       message: tree.message,
       slug: tree.slug,
@@ -708,11 +763,11 @@ export function TreeView() {
     }
   };
 
-  const makeStoryInput = () => {
-    if (!tree || !canvasRef.current) return null;
+  const makeStoryInput = (canvas: HTMLCanvasElement | null = canvasRef.current) => {
+    if (!tree || !canvas) return null;
     const bg = sceneOverride?.background ?? sceneCfg.background;
     return {
-      canvas: canvasRef.current,
+      canvas,
       title: tree.title,
       message: tree.message,
       slug: tree.slug,
@@ -722,11 +777,12 @@ export function TreeView() {
     };
   };
 
-  const openShare = () => {
+  const openShare = async () => {
     setVideoResult(null);
     setVideoProgress(0);
     setImageBusy(false);
-    const input = makeStoryInput();
+    const shot = await captureBestShot();
+    const input = shot ? makeStoryInput(shot) : null;
     setStoryPreview(input ? storyImageDataUrl(input) : null);
     setShareOpen(true);
     audio.unlock();
@@ -767,13 +823,14 @@ export function TreeView() {
 
   const shareStoryImage = async () => {
     if (!tree) return;
-    const input = makeStoryInput();
-    if (!input) {
-      toast('Espera a que cargue el árbol 🙈');
-      return;
-    }
     setImageBusy(true);
     try {
+      const shot = await captureBestShot();
+      const input = shot ? makeStoryInput(shot) : null;
+      if (!input) {
+        toast('Espera a que cargue el árbol 🙈');
+        return;
+      }
       const file = await storyImageFile(input);
       if (!file) {
         toast('No se pudo crear la imagen 😢');
@@ -833,7 +890,12 @@ export function TreeView() {
     setVideoResult(null);
     audio.unlock();
     audio.play('click');
+    // Para el video también usamos el encuadre bonito: luces encendidas,
+    // copete de frente y regalitos si el árbol aún no tiene.
+    setPosterGifts(gifts.length === 0 ? POSTER_GIFTS : null);
+    setPosterMode(true);
     try {
+      await new Promise((r) => window.setTimeout(r, 380));
       // Esperamos a que se monte el canvas visible de vista previa donde se compone el video.
       let out = recordCanvasRef.current;
       for (let i = 0; i < 40 && !out; i++) {
@@ -881,6 +943,8 @@ export function TreeView() {
       toast(e instanceof Error ? `No se pudo grabar el video: ${e.message}` : 'No se pudo grabar el video 😢');
     } finally {
       setStorySweep(null);
+      setPosterMode(false);
+      setPosterGifts(null);
       setVideoBusy(false);
       setVideoProgress(0);
       setVideoPhase('arming');
@@ -944,7 +1008,7 @@ export function TreeView() {
   const mobile = isMobileViewport();
 
   return (
-    <div className="tv-page">
+    <div className={`tv-page ${isOwner ? 'tv-owner' : 'tv-guest'}`}>
       <header className="topbar">
         <Brand />
         <div className="topbar-right">
@@ -976,7 +1040,7 @@ export function TreeView() {
         <div ref={stageRef} className={stageClass}>
           <TreeScene
             config={sceneCfg}
-            gifts={visibleGifts}
+            gifts={posterGifts ?? visibleGifts}
             interactive
             effect={effect?.id ?? null}
             override={sceneOverride}
@@ -989,15 +1053,16 @@ export function TreeView() {
             seed={tree.slug}
             hoveredId={hoveredId}
             className="stage-canvas"
-            giftDropAt={giftDropAt}
+            giftDropAt={posterGifts ? {} : giftDropAt}
             storySweep={storySweep}
+            posterMode={posterMode}
           />
 
           <div className="stage-top-left">
             <div className="glass-pill live-pill">
               <span className="live-dot" /> En vivo · {gifts.length} regalo{gifts.length === 1 ? '' : 's'}
             </div>
-            {giftNames.length > 0 && (
+            {isOwner && giftNames.length > 0 && (
               <div className="names-pill glass-pill" title="Personas que ya dejaron regalo">
                 🎁 {giftNames.slice(0, 8).join(' · ')}
                 {giftNames.length > 8 ? ` +${giftNames.length - 8}` : ''}
@@ -1087,8 +1152,6 @@ export function TreeView() {
               ) : (
                 <span>🎄 {gifts.length > 0 ? '¡Todos los regalos abiertos!' : 'Los regalos se abren el ' + formatDateLong(tree.open_at)}</span>
               )
-            ) : isOwner ? (
-              <span>👑 Puedes abrir los regalos cuando quieras</span>
             ) : (
               <span>
                 ⏳ Los regalos se abren en <b>{formatCountdown(openAtMs - nowTick)}</b>
@@ -1106,7 +1169,9 @@ export function TreeView() {
                   : 'mensaje secreto 🔒'}
             </div>
           ) : (
-            <div className="stage-hint">Arrastra para girar · toca un regalo para abrirlo</div>
+            <div className="stage-hint">
+              {canOpen ? 'Arrastra para girar · toca un regalo para abrirlo' : 'Arrastra para girar · los mensajes se abren el 25'}
+            </div>
           )}
 
           <div className="float-layer" aria-hidden="true">
@@ -1136,9 +1201,11 @@ export function TreeView() {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(`/crear?editar=${tree.slug}`)}>
               ✏️ Editar diseño
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={openAll}>
-              🎁 Abrir todos ({lockedCount})
-            </button>
+            {isOpenNow && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={openAll}>
+                🎁 Abrir todos ({lockedCount})
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOwnerPanel(true)}>
               📦 Panel
             </button>
@@ -1158,97 +1225,61 @@ export function TreeView() {
         </div>
       )}
 
-      <main className="tv-grid">
-        <section className="gifts-panel glass">
-          <div className="panel-head">
-            <h2>
-              🎁 Regalos bajo el árbol <span className="count-badge">{gifts.length}</span>
-            </h2>
-            <p className="panel-sub">
-              {gifts.length === 0
-                ? 'Todavía no hay regalos. ¡Sé la primera persona en dejar uno!'
-                : isOpenNow
-                  ? '¡Ya se pueden abrir! Toca cualquiera para leer su mensaje.'
-                  : isOwner
-                    ? 'Los nombres los ve todo el mundo. Los mensajes se revelan el 25 de diciembre.'
-                    : `Los nombres los ve todo el mundo ✨ Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
-            </p>
-            {gifts.length > MAX_VISIBLE_GIFTS && (
-              <p className="hint">
-                En el árbol 3D se muestran los primeros {MAX_VISIBLE_GIFTS} regalos; aquí abajo están todos.
+      <main className={`tv-grid ${isOwner ? 'is-owner' : 'is-guest'}`}>
+        {isOwner ? (
+          <section className="gift-count-card glass">
+            <span className="gift-count-emoji" aria-hidden="true">🎁</span>
+            <div>
+              <h2>
+                {gifts.length} regalo{gifts.length === 1 ? '' : 's'} bajo tu árbol
+              </h2>
+              <p className="panel-sub">
+                {gifts.length === 0
+                  ? 'Comparte tu link para que tus compas te dejen regalos.'
+                  : isOpenNow
+                    ? '¡Ya se pueden abrir! Toca un regalo del árbol para leer su mensaje.'
+                    : `Los nombres se ven desde ya; los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
               </p>
-            )}
-          </div>
-
-          {gifts.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-emoji">🎄</div>
-              <h3>Aún no hay regalos…</h3>
-              <p>
-                Elige tu regalo, escribe un mensajito secreto (o una broma) y aparecerá debajo del árbol{' '}
-                <b>al instante</b> para que todos lo vean.
-              </p>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => document.getElementById('dejar-regalo')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-              >
-                Dejar mi regalo ↓
-              </button>
             </div>
-          ) : (
-            <div className="gift-list">
-              {[...gifts].reverse().map((g) => (
-                <GiftCard
-                  key={g.id}
-                  gift={g}
-                  message={messages[g.id]}
-                  canOpen={canOpen}
-                  openAt={tree.open_at}
-                  isOwner={isOwner}
-                  highlighted={hoveredId === g.id}
-                  onHover={setHoveredId}
-                  onOpen={openGiftFlow}
-                  onDelete={isOwner ? removeGift : undefined}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
-        <aside className="gift-form-panel glass" id="dejar-regalo">
-          <GiftForm
-            onSubmit={addGift}
-            maxedOut={gifts.length >= 150}
-            createdSlot={
-              justGifted ? (
-                <div className="new-tree-card" id="haz-el-tuyo">
-                  <span className="new-tree-emoji" aria-hidden="true">🎄</span>
-                  <h3>{isOwner ? '¿Y si haces otro?' : 'Ahora haz el tuyo'}</h3>
-                  <p>
-                    Te damos tu propio link y tu código de dueño para que tus amigos también te llenen el
-                    árbol de regalos con mensajes secretos.
-                  </p>
-                  <div className="new-tree-actions">
-                    <Link
-                      to="/crear"
-                      className="btn btn-primary btn-big btn-block"
-                      onClick={() => {
-                        audio.unlock();
-                        audio.play('click');
-                      }}
-                    >
-                      ✨ Crear mi árbol
-                    </Link>
-                    <button type="button" className="new-tree-later" onClick={() => setJustGifted(false)}>
-                      {isOwner ? 'Seguir en este árbol' : 'Sigo dejando regalos aquí'}
-                    </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={copyLink}>
+              🔗 Copiar link
+            </button>
+          </section>
+        ) : (
+          <aside className="gift-form-panel glass" id="dejar-regalo">
+            <GiftForm
+              onSubmit={addGift}
+              maxedOut={gifts.length >= 150}
+              createdSlot={
+                justGifted ? (
+                  <div className="new-tree-card" id="haz-el-tuyo">
+                    <span className="new-tree-emoji" aria-hidden="true">🎄</span>
+                    <h3>Ahora haz el tuyo</h3>
+                    <p>
+                      Te damos tu propio link y tu código de dueño para que tus amigos también te llenen el
+                      árbol de regalos con mensajes secretos.
+                    </p>
+                    <div className="new-tree-actions">
+                      <Link
+                        to="/crear"
+                        className="btn btn-primary btn-big btn-block"
+                        onClick={() => {
+                          audio.unlock();
+                          audio.play('click');
+                        }}
+                      >
+                        ✨ Crear mi árbol
+                      </Link>
+                      <button type="button" className="new-tree-later" onClick={() => setJustGifted(false)}>
+                        Sigo dejando regalos aquí
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : null
-            }
-          />
-        </aside>
+                ) : null
+              }
+            />
+          </aside>
+        )}
       </main>
 
       <footer className="footer">
@@ -1300,16 +1331,18 @@ export function TreeView() {
                   <button type="button" className="btn btn-primary" onClick={() => setActive(null)}>
                     Cerrar
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      setActive(null);
-                      document.getElementById('dejar-regalo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }}
-                  >
-                    Dejar otro regalo 🎁
-                  </button>
+                  {!isOwner && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        setActive(null);
+                        document.getElementById('dejar-regalo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                    >
+                      Dejar otro regalo 🎁
+                    </button>
+                  )}
                   {isOwner && (
                     <button type="button" className="btn btn-danger btn-sm" onClick={() => removeGift(active.gift)}>
                       🗑️ Borrar
@@ -1331,7 +1364,7 @@ export function TreeView() {
             </button>
           </div>
           <p className="panel-sub">
-            Aquí ves todos los mensajes y puedes moderar. “Abrir” revela ese regalo ya, con su efecto.
+            Aquí ves todos los mensajes y puedes moderar. Los regalos se abren el 25 de diciembre.
           </p>
           <div className="owner-list">
             {gifts.length === 0 && <p className="muted">Todavía no hay regalos.</p>}
@@ -1354,7 +1387,7 @@ export function TreeView() {
                     )}
                   </div>
                   <div className="owner-row-actions">
-                    {msg === undefined && (
+                    {msg === undefined && isOpenNow && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-xs"

@@ -16,6 +16,8 @@ interface TreeProps {
   seed: string;
   effect: CaosEffectId | null;
   onTreeClick?: () => void;
+  /** Pose fija para la foto: luces todas prendidas y copete de frente. */
+  posterMode?: boolean;
 }
 
 /** Material del árbol: respeta el acabado elegido (mate/brillante/metalico/ceramica). */
@@ -38,7 +40,7 @@ function foliageMaterial(color: string, finish: import('../../lib/types').Orname
   );
 }
 
-export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
+export function Tree({ config, seed, effect, onTreeClick, posterMode = false }: TreeProps) {
   const group = useRef<THREE.Group>(null);
   const wiggleStart = useRef(0);
   const palette = PALETTES[config.palette];
@@ -214,8 +216,8 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
       )}
 
       <Ornaments config={config} seed={seed} def={def} />
-      <Lights config={config} def={def} />
-      <Topper config={config} def={def} palette={palette} />
+      <Lights config={config} def={def} frozen={posterMode} />
+      <Topper config={config} def={def} palette={palette} still={posterMode} />
     </group>
   );
 }

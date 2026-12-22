@@ -54,126 +54,36 @@ function drawStoryFrame(
     }
   }
 
-  // Render 3D en la parte superior
+  // Render 3D debajo del título, grande y centrado
   if (src.width > 0 && src.height > 0) {
-    const boxW = W;
-    const boxH = Math.round(H * 0.68);
-    const scale = Math.min(boxW / src.width, boxH / src.height);
+    const boxTop = H * 0.145;
+    const boxH = H * 0.845;
+    const scale = Math.min(W / src.width, boxH / src.height);
     const dw = src.width * scale;
     const dh = src.height * scale;
     try {
-      ctx.drawImage(src, (W - dw) / 2, (boxH - dh) / 2 - H * 0.015, dw, dh);
+      ctx.drawImage(src, (W - dw) / 2, boxTop + (boxH - dh) / 2, dw, dh);
     } catch {
       /* si el navegador bloquea el canvas, seguimos con el fondo */
     }
   }
 
-  // Degradado inferior para leer el texto
-  const shadeStart = H * 0.48;
-  const shade = ctx.createLinearGradient(0, shadeStart, 0, H);
-  if (dark) {
-    shade.addColorStop(0, 'rgba(4,6,18,0)');
-    shade.addColorStop(0.45, 'rgba(4,6,18,0.84)');
-    shade.addColorStop(1, 'rgba(4,6,18,0.97)');
-  } else {
-    shade.addColorStop(0, 'rgba(250,248,242,0)');
-    shade.addColorStop(0.45, 'rgba(250,248,242,0.88)');
-    shade.addColorStop(1, 'rgba(250,248,242,0.98)');
-  }
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, shadeStart, W, H - shadeStart);
-
   const ink = dark ? '#ffffff' : '#203026';
-  const soft = dark ? '#e2e8f0' : '#425247';
-  const faint = dark ? 'rgba(255,255,255,0.62)' : 'rgba(32,48,38,0.58)';
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
 
-  // Título
+  // Solo el título: "El árbol de <nombre>"
   const rawName = input.title.trim() || 'Mi árbol';
   const title = rawName.toLowerCase().startsWith('el árbol de') ? rawName : `El árbol de ${rawName}`;
-  const titleSize = fitFont(ctx, title, 600, 84 * k, 42 * k, W - 120 * k, FONT_DISPLAY);
-  const titleY = Math.round(H * 0.14);
+  const titleSize = fitFont(ctx, title, 600, 92 * k, 44 * k, W - 110 * k, FONT_DISPLAY);
   ctx.save();
-  ctx.shadowColor = dark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.7)';
-  ctx.shadowBlur = 18 * k;
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.75)';
+  ctx.shadowBlur = 22 * k;
   ctx.fillStyle = ink;
-  ctx.font = `700 ${titleSize}px ${FONT_DISPLAY}`;
-  ctx.fillText(title, W / 2, titleY);
-  ctx.restore();  // Mensaje (máx. 2 líneas)
-  let cursor = titleY + 22 * k;
-  const message = input.message.trim();
-  let consumed = 0;
-  if (message) {
-    ctx.font = `500 ${Math.round(34 * k)}px ${FONT_BODY}`;
-    const lines = wrapLines(ctx, message, W - 150 * k, 2);
-    ctx.fillStyle = soft;
-    lines.forEach((line, i) => {
-      ctx.fillText(line, W / 2, cursor + (34 + i * 44) * k);
-    });
-    consumed = 34 * k + lines.length * 44 * k;
-  }
-
-  // Regalitos decorativos
-  const giftsY = Math.round(H * 0.79);
-  const giftColors = ['#e86a7a','#7bc89a','#f3c45a','#8fb7ff','#f0a3c2','#ff9f7a'];
-  const ribbonColors = ['#fff3bf','#ffffff','#d94f5c','#ffe08a','#8b5cf6','#ffffff'];
-  const total = 6;
-  const gw = 46 * k;
-  const gap = 18 * k;
-  const startX = W/2 - ((total*gw + (total-1)*gap)/2);
-  for(let i=0;i<total;i++){
-    const gx = startX + i*(gw+gap);
-    const gy = giftsY + (i%2===0?0:-7*k);
-    const gh = gw*0.78;
-    ctx.fillStyle = giftColors[i];
-    roundRect(ctx, gx, gy, gw, gh, 6*k); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    roundRect(ctx, gx, gy, gw, gh*0.28, 6*k); ctx.fill();
-    ctx.fillStyle = ribbonColors[i];
-    ctx.fillRect(gx + gw*0.42, gy, gw*0.16, gh);
-    ctx.fillRect(gx, gy + gh*0.38, gw, gh*0.16);
-    ctx.beginPath(); ctx.ellipse(gx+gw*0.35, gy-4*k, gw*0.16, gw*0.1, -0.4, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(gx+gw*0.65, gy-4*k, gw*0.16, gw*0.1, 0.4, 0, Math.PI*2); ctx.fill();
-  }
-
-  // Píldora con el link
-  const pillTop = cursor + consumed + 20 * k;
-  const pillH = 88 * k;
-  const cleanLink = input.link.replace(/^https?:\/\//, '');
-  let linkSize = Math.round(34 * k);
-  ctx.font = `600 ${linkSize}px ${FONT_BODY}`;
-  const maxTextW = W - 250 * k;
-  while (ctx.measureText(cleanLink).width > maxTextW && linkSize > 20 * k) {
-    linkSize -= 2;
-    ctx.font = `600 ${linkSize}px ${FONT_BODY}`;
-  }
-  const linkTextW = ctx.measureText(cleanLink).width;
-  const pillW = Math.min(W - 100 * k, Math.max(linkTextW + 76 * k, 360 * k));
-  const pillX = (W - pillW) / 2;
-  roundRect(ctx, pillX, pillTop, pillW, pillH, pillH / 2);
-  ctx.fillStyle = dark ? 'rgba(255,255,255,0.16)' : '#2f6b4f';
-  ctx.fill();
-  if (dark) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 2 * k;
-    ctx.stroke();
-  }
-  ctx.fillStyle = dark ? '#ffd166' : '#f7f3e8';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(cleanLink, W / 2, pillTop + pillH / 2 + 1 * k);
-  ctx.textBaseline = 'alphabetic';
-
-  // Llamada a la acción y marca
-  const ctaY = pillTop + pillH + 52 * k;
-  ctx.fillStyle = ink;
-  ctx.font = `600 ${Math.round(30 * k)}px ${FONT_BODY}`;
-  ctx.fillText('Toca el link de mi historia y déjame un regalo', W / 2, ctaY);
-
-  ctx.fillStyle = faint;
-  ctx.font = `500 ${Math.round(25 * k)}px ${FONT_BODY}`;
-  ctx.fillText(`${input.brand} · árbol 3D`, W / 2, ctaY + 48 * k);
+  ctx.font = `600 ${titleSize}px ${FONT_DISPLAY}`;
+  ctx.fillText(title, W / 2, Math.round(H * 0.115));
+  ctx.restore();
 }
 
 /** Crea el canvas de historia 9:16 (1080×1920) con el cuadro actual del árbol. */
@@ -428,38 +338,6 @@ export interface PosterInput {
 }
 
 const FONT_DISPLAY = 'Fraunces, Georgia, serif';
-const FONT_BODY = 'Inter, system-ui, sans-serif';
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ');
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (ctx.measureText(next).width <= maxWidth) {
-      current = next;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-      if (lines.length === maxLines) break;
-    }
-  }
-  if (current && lines.length < maxLines) lines.push(current);
-  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length + 2) {
-    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[\s.,;:!?]+$/, '')}…`;
-  }
-  return lines;
-}
 
 function fitFont(
   ctx: CanvasRenderingContext2D,
@@ -517,74 +395,35 @@ export function downloadPoster(input: PosterInput): boolean {
     }
   }
 
-  // Render 3D (canvas transparente) ajustado a la parte superior
+  // Render 3D grande, con el título encima
   const src = input.canvas;
   if (src.width > 0 && src.height > 0) {
-    const boxW = W;
-    const boxH = Math.round(H * 0.8);
-    const scale = Math.min(boxW / src.width, boxH / src.height);
+    const boxTop = H * 0.13;
+    const boxH = H * 0.85;
+    const scale = Math.min(W / src.width, boxH / src.height);
     const dw = src.width * scale;
     const dh = src.height * scale;
     try {
-      ctx.drawImage(src, (W - dw) / 2, (boxH - dh) / 2, dw, dh);
+      ctx.drawImage(src, (W - dw) / 2, boxTop + (boxH - dh) / 2, dw, dh);
     } catch {
       /* si el navegador bloquea el canvas, seguimos con el fondo */
     }
   }
 
-  // Degradado inferior para que se lea el texto
-  const shade = ctx.createLinearGradient(0, H * 0.6, 0, H);
-  if (dark) {
-    shade.addColorStop(0, 'rgba(4,6,18,0)');
-    shade.addColorStop(0.42, 'rgba(4,6,18,0.84)');
-    shade.addColorStop(1, 'rgba(4,6,18,0.97)');
-  } else {
-    shade.addColorStop(0, 'rgba(250,248,242,0)');
-    shade.addColorStop(0.42, 'rgba(250,248,242,0.86)');
-    shade.addColorStop(1, 'rgba(250,248,242,0.98)');
-  }
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, H * 0.6, W, H * 0.4);
-
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
 
-  const ink = dark ? '#ffffff' : '#203026';
-  const soft = dark ? '#e2e8ff' : '#425247';
-  const faint = dark ? 'rgba(255,255,255,0.6)' : 'rgba(32,48,38,0.55)';
-
-  // Marca
-  ctx.fillStyle = dark ? '#ffd166' : '#2f6b4f';
-  ctx.font = `600 30px ${FONT_BODY}`;
-  ctx.fillText(`🎄 ${input.brand} · árbol 3D`, W / 2, H - 262);
-
-  // Título
-  const title = input.title.trim() || 'Mi árbol';
-  const titleSize = fitFont(ctx, title, 600, 82, 42, W - 140, FONT_DISPLAY);
-  ctx.fillStyle = ink;
+  // Solo el título: "El árbol de <nombre>"
+  const rawName = input.title.trim() || 'Mi árbol';
+  const title = rawName.toLowerCase().startsWith('el árbol de') ? rawName : `El árbol de ${rawName}`;
+  const titleSize = fitFont(ctx, title, 600, 92, 44, W - 120, FONT_DISPLAY);
+  ctx.save();
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.75)';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = dark ? '#ffffff' : '#203026';
   ctx.font = `600 ${titleSize}px ${FONT_DISPLAY}`;
-  ctx.fillText(title, W / 2, H - 168);
-
-  // Mensaje
-  const message = input.message.trim();
-  if (message) {
-    ctx.font = `500 34px ${FONT_BODY}`;
-    const lines = wrapLines(ctx, message, W - 170, 2);
-    ctx.fillStyle = soft;
-    const startY = H - 108 - (lines.length - 1) * 22;
-    lines.forEach((line, i) => ctx.fillText(line, W / 2, startY + i * 44));
-  }
-
-  // Pie
-  ctx.fillStyle = faint;
-  ctx.font = `500 24px ${FONT_BODY}`;
-  ctx.fillText('Haz tu propio arbolito y déjame un regalo ✨', W / 2, H - 40);
-
-  // Marco redondeado
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.16)' : 'rgba(32,48,38,0.14)';
-  ctx.lineWidth = 3;
-  roundRect(ctx, 26, 26, W - 52, H - 52, 40);
-  ctx.stroke();
+  ctx.fillText(title, W / 2, Math.round(H * 0.1));
+  ctx.restore();
 
   try {
     const a = document.createElement('a');

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Html } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GiftRecord, OrnamentFinishId } from '../../lib/types';
@@ -469,9 +468,69 @@ interface GiftBoxProps {
   finish: OrnamentFinishId;
   onSelect: (g: GiftRecord) => void;
   onHover: (id: string | null) => void;
+  /** Muestra el nombre del autor arriba del regalo (se apaga para la foto). */
+  showName?: boolean;
 }
 
-function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }: GiftBoxProps) {
+/** Etiqueta con el nombre del autor dibujada en un sprite 3D (sin DOM aparte). */
+function NameTag({ text, y, unit }: { text: string; y: number; unit: number }) {
+  const sprite = useMemo(() => {
+    const label = text.trim().slice(0, 24) || '🎁';
+    const font = '700 46px Inter, system-ui, -apple-system, sans-serif';
+    const probe = document.createElement('canvas').getContext('2d');
+    let textW = 220;
+    if (probe) {
+      probe.font = font;
+      textW = Math.ceil(probe.measureText(label).width);
+    }
+    const padX = 34;
+    const w = Math.min(900, textW + padX * 2);
+    const h = 110;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const r = h / 2 - 5;
+      ctx.beginPath();
+      ctx.moveTo(5 + r, 5);
+      ctx.arcTo(w - 5, 5, w - 5, h - 5, r);
+      ctx.arcTo(w - 5, h - 5, 5, h - 5, r);
+      ctx.arcTo(5, h - 5, 5, 5, r);
+      ctx.arcTo(5, 5, w - 5, 5, r);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,252,245,0.95)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(47,58,47,0.14)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.font = font;
+      ctx.fillStyle = '#2f3a2f';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 + 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    const sh = unit * 0.42;
+    sp.scale.set((w / h) * sh, sh, 1);
+    return sp;
+  }, [text, unit]);
+
+  useEffect(
+    () => () => {
+      sprite.material.map?.dispose();
+      sprite.material.dispose();
+    },
+    [sprite],
+  );
+
+  return <primitive object={sprite} position={[0, y, 0]} />;
+}
+
+function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover, showName = true }: GiftBoxProps) {
   const group = useRef<THREE.Group>(null);
   const born = useRef(performance.now());
   const landFx = useRef<THREE.Group>(null);
@@ -779,9 +838,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }:
         </group>
       )}
 
-      <Html position={[0, openY + 0.24, 0]} center distanceFactor={8} style={{ pointerEvents: 'none' }}>
-        <div className="gift-name-tag">{gift.author_name}</div>
-      </Html>
+      {showName && <NameTag text={gift.author_name} y={openY + 0.24} unit={u} />}
 
       {highlighted && (
         <GlowSprite color="#7dd3fc" scale={u * 3.1} position={[0, u * 0.6, 0]} opacity={0.45} />
@@ -831,9 +888,11 @@ interface GiftsPileProps {
   onGiftClick?: (g: GiftRecord) => void;
   /** Instantes de caída por id de regalo (solo los recién llegados). */
   dropAt?: Record<string, number>;
+  /** Nombre del autor arriba de cada regalo (se apaga para la foto). */
+  showNames?: boolean;
 }
 
-export function GiftsPile({ gifts, hoveredId, finish = 'ceramica', onGiftHover, onGiftClick, dropAt }: GiftsPileProps) {
+export function GiftsPile({ gifts, hoveredId, finish = 'ceramica', onGiftHover, onGiftClick, dropAt, showNames = true }: GiftsPileProps) {
   const shown = gifts.slice(0, MAX_VISIBLE_GIFTS);
 
   useEffect(() => {
@@ -855,6 +914,7 @@ export function GiftsPile({ gifts, hoveredId, finish = 'ceramica', onGiftHover, 
             slot={slot}
             highlighted={hoveredId === g.id}
             dropAt={dropAt?.[g.id]}
+            showName={showNames}
             finish={finish}
             onSelect={(gift) => onGiftClick?.(gift)}
             onHover={(id) => onGiftHover?.(id)}

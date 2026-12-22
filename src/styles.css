@@ -1768,7 +1768,6 @@ button {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
 }
 
 .tv-hero {
@@ -3521,18 +3520,105 @@ button {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Vista del árbol: sin listas de más, árbol fijo arriba y vista del regalo
+   -------------------------------------------------------------------------- */
 
-/* nombre sobre el regalo 3D */
-.gift-name-tag {
-  font-family: var(--font-body);
-  font-size: 11px;
-  font-weight: 700;
-  color: #2f3a2f;
-  background: rgba(255, 252, 245, 0.92);
-  border: 1px solid rgba(47, 58, 47, 0.1);
-  padding: 3px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-  box-shadow: 0 4px 10px rgba(35, 52, 42, 0.12);
-  transform: translateY(-2px);
+/* En el celular el árbol se queda fijo arriba mientras bajas a dejar tu regalo. */
+@media (max-width: 900px) {
+  .tv-page.tv-guest .stage-wrap {
+    position: sticky;
+    top: 50px;
+    z-index: 32;
+    background: linear-gradient(180deg, var(--bg) 0%, var(--bg) 82%, rgba(244, 241, 231, 0) 100%);
+  }
+
+  .tv-page.tv-guest .stage {
+    height: min(38svh, 330px);
+    border-radius: 22px;
+  }
+
+  .tv-page.tv-guest .reactions,
+  .tv-page.tv-guest .stage-hint {
+    display: none;
+  }
+}
+
+.tv-grid.is-guest,
+.tv-grid.is-owner {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
+
+.tv-grid.is-owner {
+  max-width: 640px;
+}
+
+.gift-count-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 26px;
+  flex-wrap: wrap;
+}
+
+.gift-count-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.2rem;
+}
+
+.gift-count-emoji {
+  font-size: 2rem;
+}
+
+.gift-count-card .panel-sub {
+  margin: 0;
+}
+
+.gift-count-card .btn {
+  margin-left: auto;
+}
+
+/* Mini vista previa del regalo en el formulario */
+.gift-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(31, 44, 36, 0.08);
+  background: radial-gradient(120% 140% at 50% 0%, #ffffff 0%, #f6f1e3 55%, #efe8d6 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.gift-preview-stage {
+  width: 112px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+
+.gift-preview-svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 6px 10px rgba(35, 52, 42, 0.16));
+}
+
+.gift-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gift-preview-copy b {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+
+.gift-preview-copy span {
+  font-size: 0.8rem;
+  color: var(--muted);
 }

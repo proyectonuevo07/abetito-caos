@@ -10,6 +10,8 @@ import { hashStr, lerp, mulberry32 } from '../../lib/random';
 interface LightsProps {
   config: TreeConfig;
   def: ShapeDef;
+  /** Para la foto: todas las bombillas encendidas al máximo. */
+  frozen?: boolean;
 }
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -22,7 +24,7 @@ const smoothstep = (a: number, b: number, x: number) => {
  * fijo (todas prendidas), parpadeo suave, secuencial (se prenden una por una
  * de arriba a abajo, siguiendo la espiral) o aleatorio (destellos al azar).
  */
-export function Lights({ config, def }: LightsProps) {
+export function Lights({ config, def, frozen = false }: LightsProps) {
   const colors = LIGHT_COLORS[config.lightColor].colors;
   const style = config.lightStyle;
   const mode = config.lightMode;
@@ -107,7 +109,9 @@ export function Lights({ config, def }: LightsProps) {
     const ph = ((t % cycle) + cycle) % cycle;
     for (let i = 0; i < n; i++) {
       let k: number;
-      if (mode === 'fijo') {
+      if (frozen) {
+        k = 1;
+      } else if (mode === 'fijo') {
         k = 1;
       } else if (mode === 'parpadeo') {
         k = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.73));
