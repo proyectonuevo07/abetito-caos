@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import type { GiftRecord } from '../../lib/types';
 import { ribbonHex, wrapHex } from '../../lib/presets';
 import { hashStr, mulberry32 } from '../../lib/random';
-import { GlowSprite, getGlowTexture } from './textures';
-import { getStarGeometry } from './geometry';
+import { GlowSprite, getGlowTexture, getWrapTexture, type WrapPattern } from './textures';
+import { getHeartGeometry, getStarGeometry } from './geometry';
 
 interface Ring {
   r: number;
@@ -13,17 +13,20 @@ interface Ring {
   s: number;
   lift: number;
   phase: number;
+  /** Cada cuántos lugares de la base se coloca (para apilar alineado). */
+  step?: number;
 }
 
-// Anillos de regalos alrededor del tronco (los primeros 30 en el piso,
-// los siguientes encimados / alrededor). Total = 54 regalos visibles.
+// Los regalos viven en la orilla de la base (radio 3.45), bien afuera de la
+// copa del árbol (el voxel llega a ~2.15) para que nunca los tape.
+// Primer anillo: 18 regalos grandes en el piso; luego se apilan pirámide.
+const BASE_RING_N = 18;
+const RING_R = 2.72;
 const RINGS: Ring[] = [
-  { r: 1.22, n: 7, s: 0.44, lift: 0, phase: 0.0 },
-  { r: 1.78, n: 10, s: 0.48, lift: 0, phase: 0.3 },
-  { r: 2.36, n: 13, s: 0.52, lift: 0, phase: 0.15 },
-  { r: 1.5, n: 6, s: 0.38, lift: 0.44, phase: 0.5 },
-  { r: 2.08, n: 8, s: 0.4, lift: 0.5, phase: 0.2 },
-  { r: 2.92, n: 10, s: 0.46, lift: 0, phase: 0.4 },
+  { r: RING_R, n: BASE_RING_N, s: 0.68, lift: 0, phase: 0.0 },
+  { r: RING_R, n: BASE_RING_N, s: 0.54, lift: 0.67, phase: 0.0 },
+  { r: RING_R, n: 9, s: 0.46, lift: 1.1, phase: 0.0, step: 2 },
+  { r: RING_R, n: 9, s: 0.38, lift: 1.47, phase: 0.0, step: 2 },
 ];
 
 export const MAX_VISIBLE_GIFTS = RINGS.reduce((acc, r) => acc + r.n, 0);
@@ -41,10 +44,15 @@ function giftSlot(index: number, id: string): Slot | null {
   for (const ring of RINGS) {
     if (index < acc + ring.n) {
       const idx = index - acc;
+      const j = idx * (ring.step ?? 1);
+      // La posición depende solo del lugar (no del regalo) para que las capas
+      // de arriba queden justo encima de las de abajo y nada se recorra.
+      const slotRng = mulberry32(hashStr('gift-slot|' + j));
+      const jitterA = (slotRng() - 0.5) * 0.055;
+      const jitterR = (slotRng() - 0.5) * 0.04;
+      const a = ring.phase + (j / BASE_RING_N) * Math.PI * 2 + jitterA;
+      const r = ring.r + jitterR;
       const rng = mulberry32(hashStr(id || 'gift'));
-      const jitterA = (rng() - 0.5) * ((Math.PI * 2) / ring.n) * 0.35;
-      const a = ring.phase + (idx / ring.n) * Math.PI * 2 + jitterA;
-      const r = ring.r + (rng() - 0.5) * 0.08;
       return {
         x: Math.cos(a) * r,
         y: ring.lift,
@@ -65,64 +73,88 @@ function easeOutBack(t: number): number {
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 }
 
+function mixHex(a: string, b: string, t: number): string {
+  const c = new THREE.Color(a);
+  c.lerp(new THREE.Color(b), t);
+  return `#${c.getHexString()}`;
+}
+
+const PATTERNS: WrapPattern[] = ['dots', 'stripes', 'diamonds'];
+
+interface GiftStyle {
+  wrap: string;
+  lid: string;
+  ribbon: string;
+  metal: number;
+  rough: number;
+  pattern: WrapPattern;
+}
+
 /* --------------------------- piezas especiales --------------------------- */
 
-function BombFuse({ u, y }: { u: number; y: number }) {
+function BombSpark({ u, position }: { u: number; position: [number, number, number] }) {
   const spark = useRef<THREE.Group>(null);
   useFrame((state) => {
     if (!spark.current) return;
-    const t = state.clock.elapsedTime;
-    spark.current.scale.setScalar(1 + Math.sin(t * 19) * 0.2);
+    spark.current.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 17) * 0.22);
   });
   return (
-    <group>
-      <mesh position={[u * 0.14, y + 0.085, 0]} rotation={[0, 0, -0.5]} castShadow>
-        <cylinderGeometry args={[0.022, 0.03, 0.19, 8]} />
-        <meshStandardMaterial color="#4b3a2a" roughness={0.9} />
+    <group ref={spark} position={position}>
+      <mesh>
+        <octahedronGeometry args={[u * 0.075, 0]} />
+        <meshBasicMaterial color="#fff6b8" toneMapped={false} />
       </mesh>
-      <group ref={spark} position={[u * 0.23, y + 0.17, 0]}>
-        <mesh>
-          <sphereGeometry args={[0.036, 8, 8]} />
-          <meshBasicMaterial color="#fff3b0" toneMapped={false} />
-        </mesh>
-        <GlowSprite color="#ff9d2e" scale={0.46} opacity={0.95} />
-        <GlowSprite color="#ffd166" scale={0.24} opacity={0.95} />
-      </group>
+      <GlowSprite color="#ff9d2e" scale={u * 0.95} opacity={0.95} />
+      <GlowSprite color="#ffe066" scale={u * 0.46} opacity={0.95} />
     </group>
   );
 }
 
-function Note({ x, y, scale, color }: { x: number; y: number; scale: number; color: string }) {
+function Note({
+  x,
+  y,
+  z,
+  scale,
+  color,
+  rotY = 0,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  color: string;
+  rotY?: number;
+}) {
   return (
-    <group position={[x, y, 0]} scale={scale}>
-      <mesh position={[0, -0.3, 0]} castShadow>
-        <sphereGeometry args={[0.3, 12, 10]} />
+    <group position={[x, y, z]} rotation={[0, rotY, 0]} scale={scale}>
+      <mesh position={[0, -0.3, 0]}>
+        <sphereGeometry args={[0.3, 14, 10]} />
         <meshStandardMaterial
           color={color}
-          roughness={0.3}
-          metalness={0.2}
+          roughness={0.22}
+          metalness={0.25}
           emissive={color}
-          emissiveIntensity={0.35}
+          emissiveIntensity={0.6}
         />
       </mesh>
-      <mesh position={[0.25, 0.16, 0]} castShadow>
+      <mesh position={[0.25, 0.16, 0]}>
         <boxGeometry args={[0.09, 1.0, 0.09]} />
         <meshStandardMaterial
           color={color}
-          roughness={0.3}
-          metalness={0.2}
+          roughness={0.22}
+          metalness={0.25}
           emissive={color}
-          emissiveIntensity={0.3}
+          emissiveIntensity={0.55}
         />
       </mesh>
-      <mesh position={[0.45, 0.57, 0]} rotation={[0, 0, -0.45]} castShadow>
-        <boxGeometry args={[0.44, 0.13, 0.09]} />
+      <mesh position={[0.47, 0.58, 0]} rotation={[0, 0, -0.45]}>
+        <boxGeometry args={[0.5, 0.15, 0.09]} />
         <meshStandardMaterial
           color={color}
-          roughness={0.3}
-          metalness={0.2}
+          roughness={0.22}
+          metalness={0.25}
           emissive={color}
-          emissiveIntensity={0.3}
+          emissiveIntensity={0.55}
         />
       </mesh>
     </group>
@@ -132,14 +164,288 @@ function Note({ x, y, scale, color }: { x: number; y: number; scale: number; col
 function MusicNotes({ u, y }: { u: number; y: number }) {
   const ref = useRef<THREE.Group>(null);
   useFrame((state) => {
-    if (!ref.current) return;
+    const g = ref.current;
+    if (!g) return;
     const t = state.clock.elapsedTime;
-    ref.current.position.y = y + 0.24 + Math.sin(t * 2.2) * 0.055;
+    g.position.y = y + u * 0.92 + Math.sin(t * 2.3 + u * 9) * u * 0.075;
+    g.rotation.y = Math.sin(t * 1.25 + u * 5) * 0.32;
   });
   return (
-    <group ref={ref} position={[0, y + 0.24, 0]}>
-      <Note x={-u * 0.22} y={0.02} scale={u * 0.95} color="#8b5cf6" />
-      <Note x={u * 0.32} y={0.16} scale={u * 0.78} color="#c084fc" />
+    <group ref={ref} position={[0, y + u * 0.92, 0]}>
+      <GlowSprite color="#c084fc" scale={u * 1.9} opacity={0.32} position={[0, 0.05, 0]} />
+      <Note x={-u * 0.26} y={0.04} z={u * 0.08} scale={u * 1.08} color="#a78bfa" rotY={0.35} />
+      <Note x={u * 0.3} y={0.2} z={-u * 0.06} scale={u * 0.86} color="#f472b6" rotY={-0.35} />
+    </group>
+  );
+}
+
+function GoldenSparkles({ u, y }: { u: number; y: number }) {
+  const ref = useRef<THREE.Group>(null);
+  const geo = useMemo(() => getStarGeometry(), []);
+  useFrame((state) => {
+    if (ref.current) ref.current.rotation.y = state.clock.elapsedTime * 0.85 + u * 6;
+  });
+  const items: [number, number, number, number][] = [
+    [0.3, 0.44, 0.27, 0.17],
+    [2.4, 0.48, 0.06, 0.12],
+    [4.5, 0.42, 0.4, 0.14],
+  ];
+  return (
+    <group ref={ref} position={[0, y, 0]}>
+      {items.map(([a, rad, yy, sc], i) => (
+        <group key={i} position={[Math.cos(a) * rad * u, yy * u, Math.sin(a) * rad * u]}>
+          <mesh geometry={geo} scale={u * sc}>
+            <meshBasicMaterial color="#fff3a8" toneMapped={false} />
+          </mesh>
+          <GlowSprite color="#ffd84d" scale={u * 0.52} opacity={0.85} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+const COAL_LUMPS: [number, number, number, number][] = [
+  [-0.26, 0.1, 0.08, 0.19],
+  [0.2, 0.11, -0.06, 0.21],
+  [0.03, 0.27, 0.04, 0.17],
+  [0.33, 0.05, 0.2, 0.13],
+  [-0.1, 0.09, -0.22, 0.15],
+  [-0.34, 0.04, -0.14, 0.12],
+  [0.15, 0.07, 0.24, 0.12],
+];
+const COAL_COLORS = ['#15151a', '#26262e', '#34343e', '#1d1d24'];
+
+function CarbonPile({ u, y }: { u: number; y: number }) {
+  return (
+    <group position={[0, y, 0]}>
+      {COAL_LUMPS.map(([x, yy, z, r], i) => (
+        <mesh
+          key={i}
+          position={[x * u, yy * u, z * u]}
+          rotation={[i * 0.7, i * 1.3, i * 0.5]}
+          castShadow
+        >
+          <dodecahedronGeometry args={[r * u, 0]} />
+          <meshStandardMaterial
+            color={COAL_COLORS[i % COAL_COLORS.length]}
+            roughness={0.72}
+            metalness={0.12}
+            flatShading
+          />
+        </mesh>
+      ))}
+      {/* brasitas encendidas para que se note desde lejos */}
+      <GlowSprite color="#ff7a1a" scale={u * 0.9} opacity={0.55} position={[0.02 * u, 0.25 * u, 0.1 * u]} />
+      {(
+        [
+          [0.13, 0.29, 0.16, 0.05],
+          [-0.15, 0.22, 0.17, 0.043],
+          [0.3, 0.17, 0.14, 0.038],
+          [-0.02, 0.12, 0.3, 0.034],
+        ] as [number, number, number, number][]
+      ).map(([x, yy, z, r], i) => (
+        <mesh key={i} position={[x * u, yy * u, z * u]}>
+          <sphereGeometry args={[r * u, 8, 6]} />
+          <meshBasicMaterial color={i % 2 === 1 ? '#ffb057' : '#ff7b1c'} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function RibbonBow({
+  u,
+  y,
+  color,
+  gold = false,
+}: {
+  u: number;
+  y: number;
+  color: string;
+  gold?: boolean;
+}) {
+  const metal = gold ? 0.62 : 0.26;
+  return (
+    <group position={[0, y, 0]}>
+      {[-1, 1].map((side) => (
+        <mesh
+          key={side}
+          position={[side * u * 0.175, u * 0.125, 0]}
+          rotation={[0.22, side * 0.42, side * 0.72]}
+          scale={[1, 0.74, 1]}
+          castShadow
+        >
+          <torusGeometry args={[u * 0.175, u * 0.06, 8, 20]} />
+          <meshStandardMaterial
+            color={color}
+            roughness={0.28}
+            metalness={metal}
+            emissive={color}
+            emissiveIntensity={0.1}
+          />
+        </mesh>
+      ))}
+      <mesh position={[0, u * 0.085, 0]} castShadow>
+        <sphereGeometry args={[u * 0.09, 14, 12]} />
+        <meshStandardMaterial
+          color={color}
+          roughness={0.26}
+          metalness={metal}
+          emissive={color}
+          emissiveIntensity={0.1}
+        />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`tail-${side}`}
+          position={[side * u * 0.17, u * 0.03, u * 0.3]}
+          rotation={[0.18, side * 0.32, side * -0.2]}
+          castShadow
+        >
+          <boxGeometry args={[u * 0.14, u * 0.03, u * 0.3]} />
+          <meshStandardMaterial color={color} roughness={0.3} metalness={metal} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function BombGift({ u }: { u: number }) {
+  const r = u * 0.54;
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, r, 0]}>
+        <sphereGeometry args={[r, 28, 20]} />
+        <meshPhysicalMaterial
+          color="#d81e34"
+          roughness={0.18}
+          metalness={0.3}
+          clearcoat={0.8}
+          clearcoatRoughness={0.15}
+          emissive="#5e0812"
+          emissiveIntensity={0.4}
+          envMapIntensity={0.9}
+        />
+      </mesh>
+      {/* franja dorada */}
+      <mesh position={[0, r, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[r * 0.995, u * 0.032, 8, 30]} />
+        <meshStandardMaterial
+          color="#f3c44e"
+          roughness={0.25}
+          metalness={0.75}
+          emissive="#7a5300"
+          emissiveIntensity={0.25}
+        />
+      </mesh>
+      {/* tapa */}
+      <mesh position={[0, r * 2 + u * 0.045, 0]} castShadow>
+        <cylinderGeometry args={[u * 0.17, u * 0.2, u * 0.13, 16]} />
+        <meshStandardMaterial color="#2a2a32" roughness={0.4} metalness={0.55} />
+      </mesh>
+      {/* mecha */}
+      <mesh position={[u * 0.08, r * 2 + u * 0.25, 0]} rotation={[0, 0, -0.55]} castShadow>
+        <cylinderGeometry args={[u * 0.028, u * 0.034, u * 0.36, 8]} />
+        <meshStandardMaterial color="#7c5a36" roughness={0.85} />
+      </mesh>
+      <BombSpark u={u} position={[u * 0.18, r * 2 + u * 0.42, 0]} />
+      <GlowSprite color="#ff5a3c" scale={u * 1.4} opacity={0.18} position={[0, r, 0]} />
+    </group>
+  );
+}
+
+function FloatingHeart({ u, geometry }: { u: number; geometry: THREE.BufferGeometry }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame((state) => {
+    const g = ref.current;
+    if (!g) return;
+    const t = state.clock.elapsedTime;
+    g.position.y = u * 1.42 + Math.sin(t * 2.2 + u * 10) * u * 0.055;
+    g.rotation.y = Math.sin(t * 1.4 + u * 7) * 0.32;
+  });
+  return (
+    <group ref={ref} position={[0, u * 1.42, 0]}>
+      <GlowSprite color="#ff8fab" scale={u * 1.55} opacity={0.38} />
+      <mesh geometry={geometry} scale={u * 0.5} castShadow>
+        <meshPhysicalMaterial
+          color="#ff5d7a"
+          roughness={0.2}
+          metalness={0.25}
+          clearcoat={0.7}
+          clearcoatRoughness={0.2}
+          emissive="#ff2d55"
+          emissiveIntensity={0.35}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function CartaGift({ u, seal }: { u: number; seal: string }) {
+  const heartGeo = useMemo(() => getHeartGeometry(), []);
+  return (
+    <group>
+      <group rotation={[-0.12, 0, 0]}>
+        {/* sobre */}
+        <mesh castShadow receiveShadow position={[0, u * 0.46, 0]}>
+          <boxGeometry args={[u * 1.24, u * 0.9, u * 0.16]} />
+          <meshPhysicalMaterial
+            color="#fff6dc"
+            roughness={0.62}
+            metalness={0.02}
+            clearcoat={0.35}
+            clearcoatRoughness={0.4}
+            emissive="#5c4a20"
+            emissiveIntensity={0.06}
+          />
+        </mesh>
+        {/* hoja asomando */}
+        <mesh position={[u * 0.04, u * 0.97, -u * 0.02]} rotation={[0, 0, -0.12]} castShadow>
+          <boxGeometry args={[u * 0.86, u * 0.48, u * 0.045]} />
+          <meshStandardMaterial color="#fffdf6" roughness={0.8} />
+        </mesh>
+        {/* solapas en V por ambos lados */}
+        {[-1, 1].map((side) => (
+          <group key={side}>
+            {[0.546, -0.546].map((ang, i) => (
+              <mesh
+                key={i}
+                position={[u * 0.28 * (i === 0 ? 1 : -1), u * 0.68, side * u * 0.088]}
+                rotation={[0, 0, ang]}
+              >
+                <boxGeometry args={[u * 0.7, u * 0.032, u * 0.02]} />
+                <meshStandardMaterial color="#e7d3a4" roughness={0.7} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+        {/* sello */}
+        <mesh position={[0, u * 0.54, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[u * 0.16, u * 0.16, u * 0.2, 22]} />
+          <meshPhysicalMaterial
+            color={seal}
+            roughness={0.24}
+            metalness={0.35}
+            clearcoat={0.7}
+            clearcoatRoughness={0.2}
+            emissive={seal}
+            emissiveIntensity={0.18}
+          />
+        </mesh>
+        {/* corazoncito grabado en el sello */}
+        {[-1, 1].map((side) => (
+          <mesh
+            key={side}
+            geometry={heartGeo}
+            position={[0, u * 0.54, side * u * 0.108]}
+            rotation={[0, side === -1 ? Math.PI : 0, 0]}
+            scale={u * 0.185}
+          >
+            <meshStandardMaterial color="#fff4d6" roughness={0.35} metalness={0.3} />
+          </mesh>
+        ))}
+      </group>
+      <FloatingHeart u={u} geometry={heartGeo} />
     </group>
   );
 }
@@ -175,29 +481,81 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
   const targetRot = useMemo(() => slot.rotY, [slot.rotY]);
   const hasDrop = typeof dropAt === 'number' && Number.isFinite(dropAt) && dropAt > 0;
   const u = slot.base;
-  const h = u * 0.78;
 
-  const style = useMemo(() => {
+  const style = useMemo<GiftStyle>(() => {
+    const rnd = mulberry32(hashStr('pattern|' + gift.id));
+    const pattern = PATTERNS[Math.floor(rnd() * PATTERNS.length)];
     switch (gift.gift_type) {
       case 'carbon':
-        return { wrap: '#1b1b22', ribbon: '#9ca3af', metal: 0.15, rough: 0.55, bow: false, gold: false };
-      case 'bomba':
-        return { wrap: '#d90429', ribbon: '#1f2937', metal: 0.12, rough: 0.4, bow: false, gold: false };
-      case 'dorado':
-        return { wrap: '#f5b301', ribbon: '#ffffff', metal: 0.85, rough: 0.18, bow: true, gold: true };
-      case 'carta':
-        return { wrap: '#fef3c7', ribbon: ribbonHex(gift.ribbon_color), metal: 0, rough: 0.85, bow: false, gold: false };
-      default:
         return {
-          wrap: wrapHex(gift.wrap_color),
-          ribbon: ribbonHex(gift.ribbon_color),
-          metal: 0.18,
-          rough: 0.42,
-          bow: true,
-          gold: false,
+          wrap: '#202027',
+          lid: '#2c2c36',
+          ribbon: '#7b8494',
+          metal: 0.12,
+          rough: 0.62,
+          pattern,
         };
+      case 'bomba':
+        return {
+          wrap: '#c9182b',
+          lid: '#a3121f',
+          ribbon: '#f3c44e',
+          metal: 0.3,
+          rough: 0.24,
+          pattern,
+        };
+      case 'dorado':
+        return {
+          wrap: '#f2a007',
+          lid: '#ffc22e',
+          ribbon: '#fff4c9',
+          metal: 0.88,
+          rough: 0.15,
+          pattern,
+        };
+      case 'carta':
+        return {
+          wrap: '#fff6dc',
+          lid: '#f7e8c4',
+          ribbon: ribbonHex(gift.ribbon_color),
+          metal: 0.1,
+          rough: 0.6,
+          pattern,
+        };
+      default: {
+        const wrap = wrapHex(gift.wrap_color);
+        return {
+          wrap,
+          lid: mixHex(wrap, '#ffffff', 0.2),
+          ribbon: ribbonHex(gift.ribbon_color),
+          metal: 0.14,
+          rough: 0.36,
+          pattern,
+        };
+      }
     }
-  }, [gift.gift_type, gift.wrap_color, gift.ribbon_color]);
+  }, [gift.gift_type, gift.id, gift.wrap_color, gift.ribbon_color]);
+
+  const wrapTex = getWrapTexture(style.pattern);
+  const isCarta = gift.gift_type === 'carta';
+  const isBomba = gift.gift_type === 'bomba';
+  const isCarbon = gift.gift_type === 'carbon';
+  const isDorado = gift.gift_type === 'dorado';
+  const isMusica = gift.gift_type === 'musica';
+
+  const H = u * (isCarbon ? 0.66 : 0.78);
+  const bodyH = H * 0.78;
+  const lidH = H * 0.26;
+  const lidY = H * 0.87;
+  const lidW = u * 1.09;
+
+  const openY = isCarta
+    ? u * 1.95
+    : isBomba
+      ? u * 1.78
+      : isCarbon
+        ? H + u * 0.66
+        : H + u * 0.52;
 
   useFrame((state, dt) => {
     const g = group.current;
@@ -218,13 +576,12 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
       }
       g.visible = true;
       if (dropT < FALL_S) {
-        // Caída con gravedad: acelera, gira y se estira un poquito.
+        // Caída con gravedad: acelera, gira y se estira un poquito por fuera
+        // del anillo (siempre lejos de la copa del árbol).
         const p = dropT / FALL_S;
         const fall = p * p;
         const len = Math.hypot(target.x, target.z) || 1;
-        // Cae por fuera de la copa y se acomoda hacia adentro al aterrizar,
-        // así no atraviesa las capas del arbolito.
-        const off = (1.5 + len * 0.25) * Math.pow(1 - p, 0.55);
+        const off = (0.42 + len * 0.08) * Math.pow(1 - p, 0.65);
         g.position.set(
           target.x + (target.x / len) * off,
           target.y + FALL_HEIGHT * (1 - fall),
@@ -236,7 +593,6 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
           Math.cos(p * Math.PI * 2) * 0.13 * (1 - p),
         );
         const stretch = 1 + 0.09 * Math.sin(p * Math.PI);
-        g.scale.setScalar(1);
         g.scale.set(hl / Math.sqrt(stretch), hl * stretch, hl / Math.sqrt(stretch));
         if (fx) fx.visible = false;
         return;
@@ -261,10 +617,10 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
           fx.position.y = 0.022 - yOff;
           // En los regalos apilados la ondita va en su nivel; el destello se ve igual.
           if (ringMesh.current) ringMesh.current.visible = target.y < 0.05;
-          const ringScale = u * (0.75 + f * 2.7);
+          const ringScale = u * (0.8 + f * 2.1);
           if (ringMesh.current) ringMesh.current.scale.set(ringScale, ringScale, 1);
           if (ringMat.current) ringMat.current.opacity = (1 - f) * (1 - f) * 0.85;
-          const fs = u * (1.2 + f * 2.4);
+          const fs = u * (1.0 + f * 2.0);
           if (flashSprite.current) flashSprite.current.scale.set(fs, fs, 1);
           if (flashMat.current) flashMat.current.opacity = (1 - f) * 0.75;
         } else {
@@ -300,7 +656,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
     onSelect(gift);
   };
 
-  const isCarta = gift.gift_type === 'carta';
+  const ribbonMetal = isDorado ? 0.62 : 0.26;
 
   return (
     <group
@@ -312,123 +668,96 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
       onClick={handleClick}
     >
       {isCarta ? (
-        <group>
-          <mesh castShadow receiveShadow position={[0, 0.042, 0]}>
-            <boxGeometry args={[u * 1.28, 0.085, u * 0.88]} />
-            <meshStandardMaterial color="#fef3c7" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.09, u * 0.17]} rotation={[-0.22, 0, 0]}>
-            <boxGeometry args={[u * 1.16, 0.014, u * 0.42]} />
-            <meshStandardMaterial color="#fde68a" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.105, 0]} castShadow>
-            <cylinderGeometry args={[u * 0.14, u * 0.14, 0.03, 20]} />
-            <meshStandardMaterial
-              color={style.ribbon}
-              roughness={0.35}
-              metalness={0.2}
-              emissive={style.ribbon}
-              emissiveIntensity={0.2}
-            />
-          </mesh>
-        </group>
+        <CartaGift u={u} seal={style.ribbon} />
+      ) : isBomba ? (
+        <BombGift u={u} />
       ) : (
         <group>
-          <mesh castShadow receiveShadow position={[0, h / 2, 0]}>
-            <boxGeometry args={[u, h, u]} />
-            <meshStandardMaterial
+          {/* cuerpo */}
+          <mesh castShadow receiveShadow position={[0, bodyH / 2, 0]}>
+            <boxGeometry args={[u, bodyH, u]} />
+            <meshPhysicalMaterial
               color={style.wrap}
+              map={isCarbon ? undefined : wrapTex}
               roughness={style.rough}
               metalness={style.metal}
-              emissive={style.gold ? '#7a4f00' : '#000000'}
-              emissiveIntensity={style.gold ? 0.4 : 0}
+              clearcoat={isDorado ? 0.85 : isCarbon ? 0.18 : 0.55}
+              clearcoatRoughness={isCarbon ? 0.6 : 0.22}
+              sheen={isCarbon ? 0 : 0.35}
+              sheenColor="#ffffff"
+              envMapIntensity={isDorado ? 1.15 : 0.7}
+              emissive={isDorado ? '#7a4500' : '#000000'}
+              emissiveIntensity={isDorado ? 0.46 : 0}
             />
           </mesh>
-          <mesh position={[0, h / 2, 0]} castShadow>
-            <boxGeometry args={[u * 0.18, h + 0.014, u + 0.014]} />
+          {/* tapa */}
+          <mesh castShadow receiveShadow position={[0, lidY, 0]}>
+            <boxGeometry args={[lidW, lidH, lidW]} />
+            <meshPhysicalMaterial
+              color={style.lid}
+              map={isCarbon ? undefined : wrapTex}
+              roughness={isDorado ? 0.14 : style.rough}
+              metalness={isDorado ? 0.86 : style.metal}
+              clearcoat={isDorado ? 0.9 : isCarbon ? 0.14 : 0.6}
+              clearcoatRoughness={isCarbon ? 0.6 : 0.22}
+              sheen={isCarbon ? 0 : 0.4}
+              sheenColor="#ffffff"
+              envMapIntensity={isDorado ? 1.2 : 0.7}
+              emissive={isDorado ? '#8a5200' : '#000000'}
+              emissiveIntensity={isDorado ? 0.52 : 0}
+            />
+          </mesh>
+
+          {/* listón en cruz: cuerpo + tapa */}
+          <mesh position={[0, bodyH / 2, 0]} castShadow>
+            <boxGeometry args={[u * 0.21, bodyH + 0.01, u + 0.02]} />
             <meshStandardMaterial
               color={style.ribbon}
-              roughness={0.35}
-              metalness={style.gold ? 0.7 : 0.25}
+              roughness={0.3}
+              metalness={ribbonMetal}
+              emissive={style.ribbon}
+              emissiveIntensity={0.08}
             />
           </mesh>
-          <mesh position={[0, h / 2, 0]} castShadow>
-            <boxGeometry args={[u + 0.014, h + 0.014, u * 0.18]} />
+          <mesh position={[0, bodyH / 2, 0]} castShadow>
+            <boxGeometry args={[u + 0.02, bodyH + 0.01, u * 0.21]} />
             <meshStandardMaterial
               color={style.ribbon}
-              roughness={0.35}
-              metalness={style.gold ? 0.7 : 0.25}
+              roughness={0.3}
+              metalness={ribbonMetal}
+              emissive={style.ribbon}
+              emissiveIntensity={0.08}
             />
           </mesh>
+          <mesh position={[0, lidY, 0]} castShadow>
+            <boxGeometry args={[u * 0.21, lidH + 0.012, lidW + 0.02]} />
+            <meshStandardMaterial color={style.ribbon} roughness={0.3} metalness={ribbonMetal} />
+          </mesh>
+          <mesh position={[0, lidY, 0]} castShadow>
+            <boxGeometry args={[lidW + 0.02, lidH + 0.012, u * 0.21]} />
+            <meshStandardMaterial color={style.ribbon} roughness={0.3} metalness={ribbonMetal} />
+          </mesh>
 
-          {style.bow && (
-            <group position={[0, h + 0.035, 0]}>
-              {[-1, 1].map((side) => (
-                <mesh
-                  key={side}
-                  position={[side * u * 0.2, 0.01, 0]}
-                  rotation={[Math.PI / 2, 0, side * 0.55]}
-                  scale={[1, 0.62, 0.55]}
-                  castShadow
-                >
-                  <torusGeometry args={[u * 0.17, u * 0.06, 8, 18]} />
-                  <meshStandardMaterial
-                    color={style.ribbon}
-                    roughness={0.3}
-                    metalness={style.gold ? 0.7 : 0.3}
-                  />
-                </mesh>
-              ))}
-              <mesh castShadow>
-                <sphereGeometry args={[u * 0.1, 12, 10]} />
-                <meshStandardMaterial
-                  color={style.ribbon}
-                  roughness={0.3}
-                  metalness={style.gold ? 0.7 : 0.3}
-                />
-              </mesh>
-            </group>
+          {isCarbon ? (
+            <CarbonPile u={u} y={H} />
+          ) : (
+            <RibbonBow u={u} y={H} color={style.ribbon} gold={isDorado} />
           )}
 
-          {gift.gift_type === 'carbon' && (
-            <group>
-              {(
-                [
-                  [-0.15, 0.02, 0.03, 0.1],
-                  [0.11, 0.03, -0.09, 0.115],
-                  [0.0, 0.12, 0.05, 0.09],
-                ] as const
-              ).map(([x, y, z, r], i) => (
-                <mesh
-                  key={i}
-                  position={[x * u * 2, h + 0.06 + y * u * 2, z * u * 2]}
-                  rotation={[i * 0.7, i * 1.3, i * 0.5]}
-                  castShadow
-                >
-                  <dodecahedronGeometry args={[r * u * 2, 0]} />
-                  <meshStandardMaterial
-                    color={i === 1 ? '#3a3a44' : '#141418'}
-                    roughness={0.65}
-                    metalness={0.1}
-                    flatShading
-                  />
-                </mesh>
-              ))}
-            </group>
+          {isDorado && (
+            <>
+              <GlowSprite color="#ffe066" scale={u * 2.55} opacity={0.38} position={[0, H * 0.65, 0]} />
+              <GoldenSparkles u={u} y={H} />
+            </>
           )}
-
-          {gift.gift_type === 'bomba' && <BombFuse u={u} y={h} />}
-          {gift.gift_type === 'musica' && <MusicNotes u={u} y={h} />}
-          {gift.gift_type === 'dorado' && (
-            <GlowSprite color="#ffe066" scale={u * 2.1} position={[0, h * 0.7, 0]} opacity={0.4} />
-          )}
+          {isMusica && <MusicNotes u={u} y={H} />}
         </group>
       )}
 
       {gift.opened_at && (
-        <group position={[0, u * 0.85 + 0.46, 0]}>
-          <GlowSprite color="#ffe066" scale={0.62} opacity={0.85} />
-          <mesh geometry={starGeo} scale={0.3} rotation={[0, 0, 0.4]}>
+        <group position={[0, openY, 0]}>
+          <GlowSprite color="#ffe066" scale={u * 1.15} opacity={0.85} />
+          <mesh geometry={starGeo} scale={u * 0.62} rotation={[0, 0, 0.4]}>
             <meshStandardMaterial
               color="#ffe066"
               emissive="#ffd166"
@@ -442,7 +771,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
       )}
 
       {highlighted && (
-        <GlowSprite color="#7dd3fc" scale={u * 3} position={[0, u * 0.6, 0]} opacity={0.45} />
+        <GlowSprite color="#7dd3fc" scale={u * 3.1} position={[0, u * 0.6, 0]} opacity={0.45} />
       )}
 
       {/* Ondita y destello al aterrizar (solo regalos que caen) */}

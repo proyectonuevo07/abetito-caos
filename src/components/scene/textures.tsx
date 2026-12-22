@@ -362,6 +362,70 @@ export function getPodiumTexture(kind: BaseId, pal: PodiumPalette): THREE.Canvas
   return tex;
 }
 
+const wrapCache = new Map<string, THREE.CanvasTexture>();
+
+export type WrapPattern = 'dots' | 'stripes' | 'diamonds';
+
+/**
+ * Papel de regalo procedural: fondo gris claro (se multiplica por el color del
+ * envoltorio) con el patrón en blanco, así cada color queda con su estampado.
+ */
+export function getWrapTexture(pattern: WrapPattern): THREE.CanvasTexture {
+  const hit = wrapCache.get(pattern);
+  if (hit) return hit;
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#e3e3e3';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#ffffff';
+
+  if (pattern === 'dots') {
+    const step = 32;
+    for (let y = 0; y <= size; y += step) {
+      for (let x = 0; x <= size; x += step) {
+        const ox = (Math.floor(y / step) % 2) * (step / 2);
+        ctx.beginPath();
+        ctx.arc((x + ox) % size, y % size, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === 'stripes') {
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    ctx.rotate(-Math.PI / 4);
+    for (let x = -size * 1.5; x < size * 1.5; x += 34) {
+      ctx.fillRect(x, -size, 13, size * 2);
+    }
+    ctx.restore();
+  } else {
+    const step = 32;
+    for (let y = 0; y <= size; y += step) {
+      for (let x = 0; x <= size; x += step) {
+        const ox = (Math.floor(y / step) % 2) * (step / 2);
+        const cx = (x + ox) % size;
+        const cy = y % size;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-5.5, -5.5, 11, 11);
+        ctx.restore();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  wrapCache.set(pattern, tex);
+  return tex;
+}
+
 let shadowTex: THREE.CanvasTexture | null = null;
 
 /** Sombra de contacto suave debajo del disco. */
