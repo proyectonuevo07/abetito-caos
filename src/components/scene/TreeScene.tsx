@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -43,7 +43,7 @@ function CameraRig({ interactive, autoRotate, speed }: CameraRigProps) {
       maxDistance={22}
       minPolarAngle={0.25}
       maxPolarAngle={Math.PI / 2 - 0.03}
-      autoRotate={interactive && autoRotate}
+      autoRotate={autoRotate}
       autoRotateSpeed={speed}
       enableDamping
       dampingFactor={0.08}
@@ -51,6 +51,43 @@ function CameraRig({ interactive, autoRotate, speed }: CameraRigProps) {
       zoomSpeed={0.8}
     />
   );
+}
+
+/** Vaivén suave del árbol para el video de historia (ida y vuelta exactas). */
+export interface StorySweep {
+  /** Instante (performance.now()) en que arranca el movimiento. */
+  startAt: number;
+  durationMs: number;
+  /** Ángulo máximo (radianes) hacia cada lado. */
+  range: number;
+  /** Cambia en cada grabación. */
+  runId: number;
+}
+
+/**
+ * Gira el contenido (árbol, regalos, suelo, partículas) sobre su eje Y con un
+ * perfil de campana: arranca en 0, llega a -range a la mitad y vuelve a 0 justo
+ * al terminar. Así el primer y el último cuadro del video son idénticos.
+ */
+function SweepTurntable({ sweep, children }: { sweep: StorySweep | null; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const g = ref.current;
+    if (!g) return;
+    if (!sweep) {
+      if (g.rotation.y !== 0) g.rotation.y = 0;
+      return;
+    }
+    // Mientras startAt sea 0 (o esté en el futuro) el árbol espera en su pose
+    // inicial; el vaivén arranca cuando el grabador fija el reloj compartido.
+    const p =
+      !sweep.startAt || sweep.startAt <= 0
+        ? 0
+        : Math.min(1, Math.max(0, (performance.now() - sweep.startAt) / sweep.durationMs));
+    const s = Math.sin(Math.PI * p);
+    g.rotation.y = -sweep.range * s * s;
+  });
+  return <group ref={ref}>{children}</group>;
 }
 
 export interface TreeSceneProps {
@@ -66,6 +103,8 @@ export interface TreeSceneProps {
   seed?: string;
   hoveredId?: string | null;
   className?: string;
+  /** Activa el vaivén de grabación para la historia en video. */
+  storySweep?: StorySweep | null;
 }
 
 export function TreeScene({
@@ -81,11 +120,13 @@ export function TreeScene({
   seed = 'abetito',
   hoveredId = null,
   className = '',
+  storySweep = null,
 }: TreeSceneProps) {
   const cfg = useMemo(() => resolveConfig({ ...config, ...(override ?? {}) }), [config, override]);
   const bg = BACKGROUNDS[cfg.background];
   const mobile = useMemo(() => isMobileViewport(), []);
   const rotateSpeed = effect === 'giro' ? 9 : 0.85;
+  const shouldRotate = cfg.autoRotate && !storySweep;
   const dark = bg.dark;
 
   return (
@@ -111,7 +152,7 @@ export function TreeScene({
           onCreated?.(state.gl, state.gl.domElement);
         }}
       >
-        <CameraRig interactive={interactive} autoRotate={cfg.autoRotate} speed={rotateSpeed} />
+        <CameraRig interactive={interactive} autoRotate={shouldRotate} speed={rotateSpeed} />
         <ambientLight intensity={dark ? 0.72 : 0.85} />
         <hemisphereLight args={dark ? ['#c9d8ff', '#352249', 0.75] : ['#ffffff', '#e9e3d4', 0.85]} />
         <directionalLight
@@ -143,18 +184,20 @@ export function TreeScene({
           />
         )}
 
-        <Tree config={cfg} seed={seed} effect={effect} onTreeClick={onTreeClick} />
-        {gifts && gifts.length > 0 && (
-          <GiftsPile
-            gifts={gifts}
-            hoveredId={hoveredId}
-            onGiftHover={onGiftHover}
-            onGiftClick={onGiftClick}
-          />
-        )}
-        <Ground config={cfg} />
-        <Snow intensity={cfg.snow} />
-        <ExtraParticles kind={cfg.particles} palette={cfg.palette} />
+        <SweepTurntable sweep={storySweep}>
+          <Tree config={cfg} seed={seed} effect={effect} onTreeClick={onTreeClick} />
+          {gifts && gifts.length > 0 && (
+            <GiftsPile
+              gifts={gifts}
+              hoveredId={hoveredId}
+              onGiftHover={onGiftHover}
+              onGiftClick={onGiftClick}
+            />
+          )}
+          <Ground config={cfg} />
+          <Snow intensity={cfg.snow} />
+          <ExtraParticles kind={cfg.particles} palette={cfg.palette} />
+        </SweepTurntable>
       </Canvas>
     </div>
   );

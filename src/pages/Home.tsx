@@ -135,7 +135,7 @@ export function Home() {
                 onTreeClick={() => {
                   audio.unlock();
                   audio.play('pop');
-                  fireConfetti({ count: 70, power: 14, emojis: ['🎉', '🎄', '✨', '🎁', '😂'] });
+                  fireConfetti({ count: 70, power: 14 });
                 }}
               />
               <div className="hero-stage-top">

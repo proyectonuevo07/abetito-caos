@@ -243,7 +243,7 @@ export function Create() {
         audio.play('success');
         setResult(res);
         setResultOpen(true);
-        fireConfetti({ count: 170, power: 17, emojis: ['🎉', '🎄', '🎁', '✨'] });
+        fireConfetti({ count: 170, power: 17 });
         window.setTimeout(() => fireConfetti({ count: 110, power: 15, angle: 38, spread: 80, x: window.innerWidth * 0.12 }), 260);
         window.setTimeout(() => fireConfetti({ count: 110, power: 15, angle: -38, spread: 80, x: window.innerWidth * 0.88 }), 380);
       }

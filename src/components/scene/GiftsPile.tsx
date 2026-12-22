@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import type { GiftRecord } from '../../lib/types';
 import { ribbonHex, wrapHex } from '../../lib/presets';
 import { hashStr, mulberry32 } from '../../lib/random';
-import { EmojiSprite, GlowSprite } from './textures';
+import { GlowSprite } from './textures';
+import { getStarGeometry } from './geometry';
 
 interface Ring {
   r: number;
@@ -91,17 +92,54 @@ function BombFuse({ u, y }: { u: number; y: number }) {
   );
 }
 
+function Note({ x, y, scale, color }: { x: number; y: number; scale: number; color: string }) {
+  return (
+    <group position={[x, y, 0]} scale={scale}>
+      <mesh position={[0, -0.3, 0]} castShadow>
+        <sphereGeometry args={[0.3, 12, 10]} />
+        <meshStandardMaterial
+          color={color}
+          roughness={0.3}
+          metalness={0.2}
+          emissive={color}
+          emissiveIntensity={0.35}
+        />
+      </mesh>
+      <mesh position={[0.25, 0.16, 0]} castShadow>
+        <boxGeometry args={[0.09, 1.0, 0.09]} />
+        <meshStandardMaterial
+          color={color}
+          roughness={0.3}
+          metalness={0.2}
+          emissive={color}
+          emissiveIntensity={0.3}
+        />
+      </mesh>
+      <mesh position={[0.45, 0.57, 0]} rotation={[0, 0, -0.45]} castShadow>
+        <boxGeometry args={[0.44, 0.13, 0.09]} />
+        <meshStandardMaterial
+          color={color}
+          roughness={0.3}
+          metalness={0.2}
+          emissive={color}
+          emissiveIntensity={0.3}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function MusicNotes({ u, y }: { u: number; y: number }) {
   const ref = useRef<THREE.Group>(null);
   useFrame((state) => {
     if (!ref.current) return;
     const t = state.clock.elapsedTime;
-    ref.current.position.y = y + 0.22 + Math.sin(t * 2.2) * 0.055;
+    ref.current.position.y = y + 0.24 + Math.sin(t * 2.2) * 0.055;
   });
   return (
-    <group ref={ref} position={[0, y + 0.22, 0]}>
-      <EmojiSprite emoji="🎵" position={[-u * 0.2, 0.02, 0]} scale={0.3} />
-      <EmojiSprite emoji="🎶" position={[u * 0.3, 0.16, 0.04]} scale={0.25} />
+    <group ref={ref} position={[0, y + 0.24, 0]}>
+      <Note x={-u * 0.22} y={0.02} scale={u * 0.95} color="#8b5cf6" />
+      <Note x={u * 0.32} y={0.16} scale={u * 0.78} color="#c084fc" />
     </group>
   );
 }
@@ -119,6 +157,7 @@ interface GiftBoxProps {
 function GiftBox({ gift, slot, highlighted, onSelect, onHover }: GiftBoxProps) {
   const group = useRef<THREE.Group>(null);
   const born = useRef(performance.now());
+  const starGeo = useMemo(() => getStarGeometry(), []);
   const target = useMemo(() => new THREE.Vector3(slot.x, slot.y, slot.z), [slot.x, slot.y, slot.z]);
   const targetRot = useMemo(() => slot.rotY, [slot.rotY]);
   const u = slot.base;
@@ -302,8 +341,17 @@ function GiftBox({ gift, slot, highlighted, onSelect, onHover }: GiftBoxProps) {
 
       {gift.opened_at && (
         <group position={[0, u * 0.85 + 0.46, 0]}>
-          <GlowSprite color="#ffe066" scale={0.6} opacity={0.85} />
-          <EmojiSprite emoji="✨" scale={0.32} />
+          <GlowSprite color="#ffe066" scale={0.62} opacity={0.85} />
+          <mesh geometry={starGeo} scale={0.3} rotation={[0, 0, 0.4]}>
+            <meshStandardMaterial
+              color="#ffe066"
+              emissive="#ffd166"
+              emissiveIntensity={0.9}
+              metalness={0.5}
+              roughness={0.2}
+              toneMapped={false}
+            />
+          </mesh>
         </group>
       )}
 

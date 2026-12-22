@@ -1,34 +1,4 @@
-import { useMemo } from 'react';
 import * as THREE from 'three';
-
-const EMOJI_FONT =
-  '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla","EmojiOne Color",sans-serif';
-
-const emojiCache = new Map<string, THREE.CanvasTexture>();
-
-export function getEmojiTexture(emoji: string): THREE.CanvasTexture {
-  const hit = emojiCache.get(emoji);
-  if (hit) return hit;
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  ctx.font = `102px ${EMOJI_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(emoji, size / 2, size / 2 + 8);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  emojiCache.set(emoji, tex);
-  return tex;
-}
-
-export function useEmojiTexture(emoji: string): THREE.CanvasTexture {
-  return useMemo(() => getEmojiTexture(emoji), [emoji]);
-}
 
 let glowTex: THREE.CanvasTexture | null = null;
 
@@ -52,29 +22,59 @@ export function getGlowTexture(): THREE.CanvasTexture {
   return glowTex;
 }
 
-interface EmojiSpriteProps {
-  emoji: string;
-  scale?: number | [number, number];
-  position?: [number, number, number];
-  rotation?: [number, number, number];
-  opacity?: number;
-}
+let bubbleTex: THREE.CanvasTexture | null = null;
 
-export function EmojiSprite({ emoji, scale = 0.5, position, rotation, opacity = 1 }: EmojiSpriteProps) {
-  const tex = useEmojiTexture(emoji);
-  const s: [number, number, number] = Array.isArray(scale) ? [scale[0], scale[1], 1] : [scale, scale, 1];
-  return (
-    <sprite position={position} scale={s} rotation={rotation}>
-      <spriteMaterial
-        map={tex}
-        transparent
-        opacity={opacity}
-        depthWrite={false}
-        toneMapped={false}
-        alphaTest={0.02}
-      />
-    </sprite>
-  );
+/** Burbuja redonda y translúcida con brillo: se dibuja como círculo nítido. */
+export function getBubbleTexture(): THREE.CanvasTexture {
+  if (bubbleTex) return bubbleTex;
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.42;
+
+  // relleno suave
+  const fill = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.1, cx, cy, r);
+  fill.addColorStop(0, 'rgba(255,255,255,0.68)');
+  fill.addColorStop(0.45, 'rgba(206,236,252,0.3)');
+  fill.addColorStop(0.86, 'rgba(126,196,232,0.38)');
+  fill.addColorStop(1, 'rgba(96,172,216,0.1)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  // contorno redondo (borde exterior azulado + interior blanco)
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(82,156,200,0.95)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 4.5, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.stroke();
+
+  // brillo superior izquierdo
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.34, cy - r * 0.4, r * 0.26, r * 0.15, -0.65, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fill();
+  // reflejito inferior derecho
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.42, cy + r * 0.34, r * 0.09, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fill();
+
+  bubbleTex = new THREE.CanvasTexture(c);
+  bubbleTex.colorSpace = THREE.SRGBColorSpace;
+  bubbleTex.needsUpdate = true;
+  bubbleTex.anisotropy = 4;
+  return bubbleTex;
 }
 
 interface GlowSpriteProps {

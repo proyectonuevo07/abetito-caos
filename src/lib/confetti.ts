@@ -2,6 +2,19 @@
 
 const FESTIVE = ['#ff4d6d', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff8fab', '#ffffff', '#f97316'];
 
+type Shape = 'rect' | 'circle' | 'streamer' | 'star' | 'ring' | 'diamond';
+
+/** Formas geométricas del confeti (sin emojis). */
+function pickShape(): Shape {
+  const r = Math.random();
+  if (r < 0.28) return 'rect';
+  if (r < 0.48) return 'circle';
+  if (r < 0.66) return 'streamer';
+  if (r < 0.82) return 'star';
+  if (r < 0.92) return 'ring';
+  return 'diamond';
+}
+
 interface Particle {
   x: number;
   y: number;
@@ -11,8 +24,7 @@ interface Particle {
   vr: number;
   size: number;
   color: string;
-  shape: 'rect' | 'circle' | 'emoji' | 'streamer';
-  emoji?: string;
+  shape: Shape;
   life: number;
   ttl: number;
   gravity: number;
@@ -21,15 +33,33 @@ interface Particle {
   phase: number;
 }
 
+export interface RainOptions {
+  rate?: number;
+  colors?: string[];
+}
+
 export interface BurstOptions {
   x?: number;
   y?: number;
   count?: number;
   power?: number;
-  emojis?: string[];
   colors?: string[];
   angle?: number; // grados, 0 = hacia arriba
   spread?: number; // grados
+}
+
+function drawStar(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * rad;
+    const y = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 function rand(min: number, max: number) {
@@ -44,7 +74,6 @@ class ConfettiEngine {
   private last = 0;
   private rainUntil = 0;
   private rainRate = 70;
-  private rainEmojis: string[] | null = null;
   private rainColors: string[] = FESTIVE;
   private w = 0;
   private h = 0;
@@ -89,8 +118,6 @@ class ConfettiEngine {
     for (let i = 0; i < count; i++) {
       const a = angle + (Math.random() - 0.5) * spread;
       const v = power * rand(0.35, 1);
-      const isEmoji = !!opts.emojis?.length && Math.random() < 0.35;
-      const emoji = isEmoji ? opts.emojis![Math.floor(Math.random() * opts.emojis!.length)] : undefined;
       this.spawn({
         x: x + rand(-12, 12),
         y: y + rand(-12, 12),
@@ -98,10 +125,9 @@ class ConfettiEngine {
         vy: -Math.cos(a) * v,
         rot: rand(0, Math.PI * 2),
         vr: rand(-0.35, 0.35),
-        size: isEmoji ? rand(16, 28) : rand(6, 13),
+        size: rand(6, 13),
         color: colors[Math.floor(Math.random() * colors.length)],
-        shape: emoji ? 'emoji' : Math.random() < 0.2 ? 'streamer' : Math.random() < 0.5 ? 'circle' : 'rect',
-        emoji,
+        shape: pickShape(),
         life: 0,
         ttl: rand(1800, 3400),
         gravity: rand(0.24, 0.38),
@@ -113,11 +139,10 @@ class ConfettiEngine {
     this.start();
   }
 
-  rain(durationMs = 3500, opts: { emojis?: string[]; rate?: number; colors?: string[] } = {}) {
+  rain(durationMs = 3500, opts: RainOptions = {}) {
     this.ensureCanvas();
     this.rainUntil = Math.max(this.rainUntil, performance.now() + durationMs);
     this.rainRate = opts.rate ?? 75;
-    this.rainEmojis = opts.emojis ?? null;
     this.rainColors = opts.colors ?? FESTIVE;
     this.start();
   }
@@ -128,8 +153,6 @@ class ConfettiEngine {
     const n = Math.max(1, Math.round((this.rainRate * dt) / 1000 + Math.random()));
     for (let i = 0; i < n; i++) {
       if (Math.random() > 0.85) continue;
-      const isEmoji = !!this.rainEmojis?.length && Math.random() < 0.4;
-      const emoji = isEmoji ? this.rainEmojis![Math.floor(Math.random() * this.rainEmojis!.length)] : undefined;
       this.spawn({
         x: rand(-40, this.w + 40),
         y: rand(-60, -10),
@@ -137,10 +160,9 @@ class ConfettiEngine {
         vy: rand(1.5, 4.2),
         rot: rand(0, Math.PI * 2),
         vr: rand(-0.2, 0.2),
-        size: isEmoji ? rand(18, 30) : rand(6, 12),
+        size: rand(6, 12),
         color: this.rainColors[Math.floor(Math.random() * this.rainColors.length)],
-        shape: emoji ? 'emoji' : Math.random() < 0.25 ? 'streamer' : Math.random() < 0.5 ? 'circle' : 'rect',
-        emoji,
+        shape: pickShape(),
         life: 0,
         ttl: 6000,
         gravity: rand(0.01, 0.04),
@@ -189,22 +211,35 @@ class ConfettiEngine {
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
-      if (p.shape === 'emoji') {
-        ctx.font = `${p.size * 2}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(p.emoji ?? '🎉', 0, 0);
-      } else if (p.shape === 'circle') {
-        ctx.fillStyle = p.color;
+      ctx.fillStyle = p.color;
+      if (p.shape === 'circle') {
         ctx.beginPath();
         ctx.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
         ctx.fill();
       } else if (p.shape === 'streamer') {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size * 0.25, -p.size * 1.4, p.size * 0.5, p.size * 2.8);
+        ctx.beginPath();
+        ctx.roundRect(-p.size * 0.25, -p.size * 1.4, p.size * 0.5, p.size * 2.8, p.size * 0.25);
+        ctx.fill();
+      } else if (p.shape === 'star') {
+        drawStar(ctx, p.size * 1.08);
+      } else if (p.shape === 'ring') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.5, p.size * 0.34);
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.shape === 'diamond') {
+        ctx.beginPath();
+        ctx.moveTo(0, -p.size * 1.15);
+        ctx.lineTo(p.size * 0.72, 0);
+        ctx.lineTo(0, p.size * 1.15);
+        ctx.lineTo(-p.size * 0.72, 0);
+        ctx.closePath();
+        ctx.fill();
       } else {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+        ctx.beginPath();
+        ctx.roundRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7, p.size * 0.16);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -225,7 +260,7 @@ export function fireConfetti(opts: BurstOptions = {}) {
   engine.burst(opts);
 }
 
-export function rainConfetti(durationMs = 3500, opts: { emojis?: string[]; rate?: number; colors?: string[] } = {}) {
+export function rainConfetti(durationMs = 3500, opts: RainOptions = {}) {
   engine.rain(durationMs, opts);
 }
 

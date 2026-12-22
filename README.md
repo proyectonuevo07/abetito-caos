@@ -12,11 +12,11 @@
 - **Estética pastel minimalista**: fondo crema/salvia, tipografía serif (Fraunces), glass suave y animaciones ligeras; optimizado para celular.
 - **Personalización de sobra**, todo en vivo:
   - 6 formas: clásico, esbelto, nube, voxel, neón y minimal.
-  - 14 paletas (incluidas menta, durazno, arcoíris y alien 👽).
-  - 12 copetes: estrella, estrella neón, alien, pizza, gato, corona, calavera, corazón, fuego, hongo, fantasma o ninguno.
-  - Adornos (mix, bolas, estrellas, emojis, luces o ninguno) con densidad ajustable.
+  - 14 paletas (incluidas menta, durazno, arcoíris y alien).
+  - 7 copetes geométricos 3D (sin emojis): estrella, estrella neón, corona, corazón, esfera, punta o ninguno.
+  - Adornos que se apoyan sobre la superficie del árbol: surtido, esferas con cascabel, estrellas, copos de nieve, foquitos o ninguno, con densidad ajustable.
   - Luces en espiral o puntos, con 7 combinaciones de color.
-  - 12 fondos (4 pasteles claros + 8 ambientados), nieve ajustable y partículas (estrellas, confeti, burbujas, emojis).
+  - 12 fondos (4 pasteles claros + 8 ambientados), nieve ajustable y partículas con estilo propio: luciérnagas, confeti (rectangulitos y circulitos de colores) o burbujas redondas translúcidas.
   - Música ambiental generada con Web Audio (navideña, lofi o caos) + efectos de sonido.
   - Auto-rotación, girar sin parar y 10 presets con "🎲 Sorpréndeme".
 - **Portada simple**: solo "crea tu árbol", ejemplos de estilos en un clic (se abren directo en el editor) y "Mis árboles".
@@ -24,9 +24,12 @@
 - **Regalos con autor visible**: todos ven **quién** dejó cada regalo, pero **el mensaje es secreto** hasta la fecha de apertura (por defecto el 25 de diciembre) o hasta que el dueño lo abra con su código.
 - **6 tipos de regalo**: normal, carta 💌, musical 🎵 (con cancioncita), dorado ✨ (legendario), bomba 💣 (explota en confeti) y carbón 🪨 (para los que se portaron mal).
 - **Tiempo real de verdad**: los regalos aparecen y desaparecen en vivo para todos (Supabase Realtime) y las reacciones con emoji (🔥😂❤️😱👏🎄) flotan en pantalla para todos.
-- **Modo caos 🎲**: cada pocos segundos pasa algo raro (disco, terremoto, ventisca, gigante, enano, giro, arcoíris, alien, confeti, emojis).
+- **Modo caos 🎲**: cada pocos segundos pasa algo raro (disco, terremoto, ventisca, gigante, enano, giro, arcoíris, alien, confeti).
 - **Panel del dueño** (con tu código secreto): editar diseño, abrir todos los regalos, ver mensajes, moderar/borrar regalos y recuperar tu árbol desde otro dispositivo.
 - **Postal PNG** 1080×1350 lista para presumir en redes.
+- **Historia para Instagram (9:16)**: desde **Compartir** (en el árbol o en la barra de dueño) generas tu historia con el árbol, su título, un mensaje corto y tu link:
+  - **Imagen PNG 1080×1920** con el render actual.
+  - **Video loop de ~7 s (720×1280, MP4/WebM)**: el árbol gira despacio hacia un lado y regresa al mismo punto (boomerang), así el final coincide con el inicio y se repite sin cortes durante toda la historia; tú le pones la música en Instagram. En celular se abre el menú de compartir del sistema; en compu se descarga el archivo, y siempre tienes el link listo para copiar.
 - **Huevos de pascua** 🥚 (sin spoilers… bueno, sí: intenta tocar el árbol varias veces seguidas y prueba el código Konami ↑↑↓↓←→←→BA con el teclado).
 - **Funciona sin Supabase** en "modo demo local" (todo se guarda en tu navegador) para que pruebes la app antes de configurar nada.
 
@@ -167,12 +170,12 @@ abetito-caos/
    │  ├─ supabaseBackend.ts
    │  ├─ localBackend.ts
    │  ├─ audio.ts             # música y SFX con Web Audio (sin assets)
-   │  ├─ confetti.ts          # motor de confeti en canvas 2D
-   │  ├─ poster.ts            # postal PNG 1080×1350
+   │  ├─ confetti.ts          # motor de confeti geométrico en canvas 2D
+   │  ├─ poster.ts            # postal PNG + historia 9:16 (imagen y video loop)
    │  ├─ code.ts / bus.ts / errors.ts / clipboard.ts
    ├─ components/
    │  ├─ scene/               # TreeScene, Tree, Ornaments, Lights, Topper,
-   │  │                       # GiftsPile, Ambient, shapes, textures
+   │  │                       # GiftsPile, Ambient, shapes, geometry, textures
    │  ├─ GiftForm.tsx / GiftCard.tsx / Modal.tsx / Brand.tsx / Toaster.tsx
    └─ pages/
       ├─ Home.tsx             # landing con árbol demo en vivo
@@ -188,7 +191,7 @@ abetito-caos/
 - **Tu código de dueño**: se guarda en `localStorage` (`ac_owner_<slug>`). Si borras datos del navegador, lo pierdes; apúntalo.
 - **Regalos ya abiertos**: al abrir un regalo se marca `opened_at`. Antes de la fecha de apertura, solo quien lo abrió ve su mensaje (y el dueño con su código); los demás ven que ya está abierto, pero el mensaje sigue guardado. Cuando llega el día de apertura, los mensajes de los regalos ya abiertos se cargan solos para todos y los demás se pueden abrir con un clic.
 - **Sonido**: el navegador no deja sonar audio hasta que haces clic; por eso la música arranca con tu primera interacción (botón 🎵 o cualquier clic).
-- **Rendimiento**: si te toca una compu modesta, baja la nieve o los adornos; el canvas limita el DPR a 1.75.
+- **Rendimiento**: si te toca una compu modesta, baja la nieve o los adornos; el canvas limita el DPR a 1.75. El video de historia se graba con `canvas.captureStream()` + `MediaRecorder` en 720×1280 (~30 fps); si tu navegador no soporta grabación de video, la imagen 9:16 siempre está disponible.
 - **Si Supabase no responde o hay error de red**, la app te muestra un toast con el motivo (código incorrecto, regalos bloqueados, demasiados regalos seguidos, etc.).
 
 ---

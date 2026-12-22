@@ -4,7 +4,7 @@ import { Brand } from '../components/Brand';
 import { GiftCard } from '../components/GiftCard';
 import { GiftForm } from '../components/GiftForm';
 import { Modal } from '../components/Modal';
-import { TreeScene } from '../components/scene/TreeScene';
+import { TreeScene, type StorySweep } from '../components/scene/TreeScene';
 import { MAX_VISIBLE_GIFTS } from '../components/scene/GiftsPile';
 import { backend, backendMode } from '../lib/backend';
 import { BackendError, friendlyError } from '../lib/errors';
@@ -21,10 +21,29 @@ import { BRAND } from '../lib/brand';
 import type { CaosEffectId, GiftInput, GiftRecord, TreeConfig, TreeRecord } from '../lib/types';
 import { audio } from '../lib/audio';
 import { burstFromElement, fireConfetti, rainConfetti } from '../lib/confetti';
-import { downloadPoster } from '../lib/poster';
+import {
+  downloadPoster,
+  pickStoryVideoMime,
+  recordStoryVideo,
+  storyImageDataUrl,
+  storyImageFile,
+  type StoryVideoPhase,
+} from '../lib/poster';
+import { isMobileViewport } from '../lib/perf';
 import { copyText, shareLink } from '../lib/clipboard';
 import { setFloatHandler, toast } from '../lib/bus';
 import { timeAgo } from '../lib/random';
+
+/** Vaivén de la historia en video: duración del loop y ángulo hacia cada lado. */
+const STORY_VIDEO_MS = 7200;
+const STORY_SWEEP_RANGE = 1.35;
+
+interface StoryVideoState {
+  url: string;
+  file: File;
+  ext: 'mp4' | 'webm';
+  mime: string;
+}
 
 interface FloatItem {
   id: number;
@@ -83,8 +102,18 @@ export function TreeView() {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [shake, setShake] = useState(false);
   const [justGifted, setJustGifted] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [storyPreview, setStoryPreview] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoPhase, setVideoPhase] = useState<StoryVideoPhase>('arming');
+  const [videoResult, setVideoResult] = useState<StoryVideoState | null>(null);
+  const [storySweep, setStorySweep] = useState<StorySweep | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const recordCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sweepSeq = useRef(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastEffect = useRef<CaosEffectId | null>(null);
   const effectKey = useRef(0);
@@ -92,6 +121,7 @@ export function TreeView() {
   const konamiPos = useRef(0);
   const eggTimer = useRef<number | null>(null);
   const shakeTimer = useRef<number | null>(null);
+  const videoUrlRef = useRef<string | null>(null);
 
   /* ------------------------------ carga ------------------------------ */
   useEffect(() => {
@@ -220,6 +250,7 @@ export function TreeView() {
       audio.setAmbient(null);
       if (eggTimer.current) window.clearTimeout(eggTimer.current);
       if (shakeTimer.current) window.clearTimeout(shakeTimer.current);
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
     };
   }, []);
 
@@ -258,16 +289,13 @@ export function TreeView() {
         any = true;
       } else if (id === 'alien') {
         o.palette = 'alien';
-        o.topper = 'alien';
+        o.topper = 'bola';
         any = true;
       } else if (id === 'ventisca') {
         o.snow = 100;
         any = true;
       } else if (id === 'confeti') {
         o.particles = 'confeti';
-        any = true;
-      } else if (id === 'emojis') {
-        o.particles = 'emojis';
         any = true;
       } else if (id === 'disco') {
         o.lightColor = 'rgb';
@@ -323,7 +351,7 @@ export function TreeView() {
       audio.unlock();
       audio.play(id === 'terremoto' ? 'boom' : id === 'alien' || id === 'arcoiris' ? 'magic' : 'whoosh');
       if (id === 'confeti') {
-        fireConfetti({ count: 160, power: 19, emojis: ['🎉', '🎊', '🎁', '✨'] });
+        fireConfetti({ count: 160, power: 19 });
       }
       timeouts.push(
         window.setTimeout(() => {
@@ -352,12 +380,12 @@ export function TreeView() {
 
   /* --------------------------- huevos de pascua ----------------------- */
   const triggerEgg = useCallback(
-    (override: Partial<TreeConfig>, msg: string, emojis: string[]) => {
+    (override: Partial<TreeConfig>, msg: string, colors?: string[]) => {
       setEgg(override);
       toast(msg);
       audio.unlock();
       audio.play('magic');
-      rainConfetti(2600, { emojis, rate: 85 });
+      rainConfetti(2600, { rate: 85, colors });
       if (eggTimer.current) window.clearTimeout(eggTimer.current);
       eggTimer.current = window.setTimeout(() => setEgg(null), 12000);
     },
@@ -374,9 +402,9 @@ export function TreeView() {
         if (konamiPos.current === KONAMI.length) {
           konamiPos.current = 0;
           triggerEgg(
-            { palette: 'alien', topper: 'alien', snow: 0, particles: 'emojis' },
+            { palette: 'alien', topper: 'bola', snow: 0, particles: 'burbujas' },
             '👽 ¡Los aliens secuestraron el árbol! (código Konami desbloqueado)',
-            ['👽', '🛸', '💚', '✨', '🪐'],
+            ['#8be9a8', '#7bdcff', '#b388ff', '#c8ff7b', '#59d6c8'],
           );
         }
       } else {
@@ -397,11 +425,13 @@ export function TreeView() {
     if (arr.length >= 7) {
       clickTimes.current = [];
       triggerEgg({ palette: 'arcoiris' }, '🌈 ¡MODO ARCOÍRIS SECRETO! (7 clics en el árbol)', [
-        '🌈',
-        '🦄',
-        '✨',
-        '💖',
-        '🎉',
+        '#ff6b6b',
+        '#ffb86b',
+        '#ffe066',
+        '#7ddf8f',
+        '#6bc5ff',
+        '#b58cff',
+        '#ff8fd0',
       ]);
     }
   };
@@ -424,7 +454,6 @@ export function TreeView() {
         burstFromElement(stage, {
           count: light ? 140 : 280,
           power: 23,
-          emojis: ['💥', '🎉', '🎊', '💣'],
         });
         rainConfetti(1300, { rate: 80 });
         triggerShake(1100);
@@ -445,7 +474,6 @@ export function TreeView() {
           count: light ? 80 : 190,
           power: 18,
           colors: ['#ffd700', '#fff3b0', '#ffb800', '#ffffff', '#ffe066'],
-          emojis: ['✨', '⭐', '🌟'],
         });
         if (!light) toast('✨ ¡Un regalo dorado legendario!');
         break;
@@ -494,7 +522,6 @@ export function TreeView() {
       y: window.innerHeight * 0.55,
       count: 80,
       power: 14,
-      emojis: ['🎁', '🎉', '✨', '🎄'],
     });
     toast(`🎁 ¡Listo, ${g.author_name}! Tu regalo ya está bajo el árbol.`);
     setJustGifted(true);
@@ -542,7 +569,7 @@ export function TreeView() {
     }
     if (opened > 0) {
       toast(`🎉 Abriste ${opened} regalo${opened > 1 ? 's' : ''}. ¡Todos los mensajes están en la lista!`);
-      fireConfetti({ count: 200, power: 19, emojis: ['🎉', '🎁', '✨', '🎊'] });
+      fireConfetti({ count: 200, power: 19 });
     }
   };
 
@@ -625,6 +652,185 @@ export function TreeView() {
     }
   };
 
+  const makeStoryInput = () => {
+    if (!tree || !canvasRef.current) return null;
+    const bg = sceneOverride?.background ?? sceneCfg.background;
+    return {
+      canvas: canvasRef.current,
+      title: tree.title,
+      message: tree.message,
+      slug: tree.slug,
+      link,
+      bg,
+      brand: BRAND,
+    };
+  };
+
+  const openShare = () => {
+    setVideoResult(null);
+    setVideoProgress(0);
+    setImageBusy(false);
+    const input = makeStoryInput();
+    setStoryPreview(input ? storyImageDataUrl(input) : null);
+    setShareOpen(true);
+    audio.unlock();
+    audio.play('click');
+  };
+
+  /** En celular abre el menú de compartir (Instagram, WhatsApp, guardar…); en compu descarga. */
+  const shareOrDownload = async (
+    file: File,
+    text: string,
+  ): Promise<'shared' | 'downloaded' | 'cancelled'> => {
+    const mobile = isMobileViewport();
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+    if (mobile && typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+      try {
+        if (nav.canShare({ files: [file] })) {
+          await nav.share({ files: [file], text });
+          return 'shared';
+        }
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return 'cancelled';
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return 'downloaded';
+  };
+
+  const shareStoryImage = async () => {
+    if (!tree) return;
+    const input = makeStoryInput();
+    if (!input) {
+      toast('Espera a que cargue el árbol 🙈');
+      return;
+    }
+    setImageBusy(true);
+    try {
+      const file = await storyImageFile(input);
+      if (!file) {
+        toast('No se pudo crear la imagen 😢');
+        return;
+      }
+      const res = await shareOrDownload(file, `Mira mi arbolito y déjame un regalo: ${link}`);
+      if (res === 'shared') {
+        audio.unlock();
+        audio.play('sparkle');
+        toast('📤 Historia lista para compartir');
+      } else if (res === 'downloaded') {
+        audio.unlock();
+        audio.play('sparkle');
+        toast('🖼️ Historia descargada (9:16)');
+      }
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const shareStoryVideo = async () => {
+    if (!videoResult) return;
+    setImageBusy(true);
+    try {
+      const res = await shareOrDownload(
+        videoResult.file,
+        `Mira mi arbolito y déjame un regalo: ${link}`,
+      );
+      if (res === 'shared') {
+        audio.unlock();
+        audio.play('sparkle');
+        toast('📤 Video listo para tu historia');
+      } else if (res === 'downloaded') {
+        audio.unlock();
+        audio.play('sparkle');
+        toast(`🎬 Video descargado (.${videoResult.ext})`);
+      }
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const recordStory = async () => {
+    if (!tree) return;
+    const input = makeStoryInput();
+    if (!input) {
+      toast('Espera a que cargue el árbol 🙈');
+      return;
+    }
+    if (!pickStoryVideoMime()) {
+      toast('Tu navegador no puede grabar video; usa la imagen 9:16 🙈');
+      return;
+    }
+    setVideoBusy(true);
+    setVideoProgress(0);
+    setVideoPhase('arming');
+    setVideoResult(null);
+    audio.unlock();
+    audio.play('click');
+    try {
+      // Esperamos a que se monte el canvas visible de vista previa donde se compone el video.
+      let out = recordCanvasRef.current;
+      for (let i = 0; i < 40 && !out; i++) {
+        await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+        out = recordCanvasRef.current;
+      }
+      if (!out) throw new Error('No se pudo preparar la vista previa del video');
+
+      // La escena y el compositor comparten el mismo reloj mutable: la escena lo
+      // lee en cada cuadro y recordStoryVideo fija sweep.startAt cuando la
+      // captura ya está activa. Así el árbol arranca y termina en el mismo ángulo
+      // y el loop no tiene costura aunque la compu vaya lenta.
+      const durationMs = STORY_VIDEO_MS;
+      const sweep: StorySweep = {
+        startAt: 0,
+        durationMs,
+        range: STORY_SWEEP_RANGE,
+        runId: ++sweepSeq.current,
+      };
+      setStorySweep(sweep);
+
+      const res = await recordStoryVideo({
+        ...input,
+        out,
+        clock: sweep,
+        durationMs,
+        onProgress: (p, phase) => {
+          setVideoProgress(p);
+          setVideoPhase((prev) => (prev === phase ? prev : phase));
+        },
+      });
+      if (!res.blob || res.blob.size === 0) {
+        throw new Error('la grabación salió vacía');
+      }
+      const file = new File([res.blob], `historia-${tree.slug}.${res.ext}`, {
+        type: res.mime.split(';')[0],
+      });
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+      const url = URL.createObjectURL(res.blob);
+      videoUrlRef.current = url;
+      setVideoResult({ url, file, ext: res.ext, mime: res.mime });
+      audio.play('sparkle');
+      toast(`🎬 Video loop listo (.${res.ext})`);
+    } catch (e) {
+      toast(e instanceof Error ? `No se pudo grabar el video: ${e.message}` : 'No se pudo grabar el video 😢');
+    } finally {
+      setStorySweep(null);
+      setVideoBusy(false);
+      setVideoProgress(0);
+      setVideoPhase('arming');
+    }
+  };
+
   const copyLink = async () => {
     const ok = await copyText(link);
     toast(ok ? '📋 Link copiado' : 'No se pudo copiar 🙈');
@@ -679,6 +885,7 @@ export function TreeView() {
   const visibleGifts = gifts.slice(0, MAX_VISIBLE_GIFTS);
   const resultingBg = sceneOverride?.background ?? sceneCfg.background;
   void resultingBg;
+  const mobile = isMobileViewport();
 
   return (
     <div className="tv-page">
@@ -726,6 +933,7 @@ export function TreeView() {
             seed={tree.slug}
             hoveredId={hoveredId}
             className="stage-canvas"
+            storySweep={storySweep}
           />
 
           <div className="stage-top-left">
@@ -760,6 +968,14 @@ export function TreeView() {
             >
               {muted ? '🔕' : '🔔'}
             </button>
+            <button
+              type="button"
+              className="icon-pill icon-pill-share"
+              onClick={openShare}
+              title="Compartir tu árbol como historia (imagen o video con link)"
+            >
+              📤 <span className="icon-pill-label">Compartir</span>
+            </button>
             <button type="button" className="icon-pill" onClick={poster} title="Descargar postal PNG de tu árbol">
               📸 <span className="icon-pill-label">Postal</span>
             </button>
@@ -771,7 +987,7 @@ export function TreeView() {
                 setCaos(next);
                 if (next) {
                   audio.unlock();
-                  fireConfetti({ count: 90, power: 15, emojis: ['🎲', '🤪', '🎉', '🌈', '👽'] });
+                  fireConfetti({ count: 90, power: 15 });
                   toast('🎲 ¡MODO CAOS ACTIVADO! Que empiece el desmadre…');
                 } else {
                   toast('😌 Modo caos desactivado. Todo en calma.');
@@ -871,6 +1087,9 @@ export function TreeView() {
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={copyLink}>
               🔗 Copiar link
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={openShare}>
+              📤 Compartir
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCode((s) => !s)}>
               {showCode ? `🔑 ${ownerCode}` : '🔑 Ver código'}
@@ -1097,6 +1316,152 @@ export function TreeView() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </Modal>
+
+      {/* ---------- Modal: compartir como historia ---------- */}
+      <Modal
+        open={shareOpen}
+        onClose={() => {
+          if (!videoBusy) setShareOpen(false);
+        }}
+        className="share-modal"
+      >
+        <div className="panel-head-row">
+          <h3>Compartir tu árbol</h3>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              if (!videoBusy) setShareOpen(false);
+            }}
+            disabled={videoBusy}
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+        <p className="panel-sub">
+          Presume tu arbolito en tu historia con una imagen o un video corto en loop, y deja tu link
+          para que te lo llenen de regalos.
+        </p>
+
+        <div className="share-layout">
+          <div className={`share-preview${videoBusy ? ' is-recording' : ''}`}>
+            {videoBusy ? (
+              <>
+                <canvas
+                  ref={recordCanvasRef}
+                  width={720}
+                  height={1280}
+                  className="share-record-canvas"
+                  aria-label="Grabando el video de tu árbol"
+                />
+                <span className="share-rec">● REC</span>
+              </>
+            ) : videoResult ? (
+              <video
+                src={videoResult.url}
+                poster={storyPreview ?? undefined}
+                autoPlay
+                loop
+                muted
+                playsInline
+                controls
+              />
+            ) : storyPreview ? (
+              <img src={storyPreview} alt="Vista previa de tu historia" />
+            ) : (
+              <div className="share-preview-empty">🎄</div>
+            )}
+            {!videoBusy && <span className="share-ratio">9:16</span>}
+          </div>
+
+          <div className="share-options">
+            <div className="share-option">
+              <div className="share-option-title">🖼️ Imagen para historia</div>
+              <p>Tu árbol con su título y tu link, lista para subir a Instagram.</p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm btn-block"
+                onClick={shareStoryImage}
+                disabled={imageBusy || videoBusy}
+              >
+                {imageBusy ? 'Preparando…' : mobile ? 'Compartir / guardar imagen' : 'Descargar imagen 9:16'}
+              </button>
+            </div>
+
+            <div className="share-option">
+              <div className="share-option-title">🎬 Video loop (~7 s)</div>
+              <p>
+                El árbol gira despacio, va y regresa, y se repite sin cortes durante toda la
+                historia. Ponle la música que quieras en Instagram.
+              </p>
+              {videoBusy ? (
+                <div className="share-progress" role="status" aria-live="polite">
+                  <div className="share-progress-bar">
+                    <span style={{ width: `${Math.round(videoProgress * 100)}%` }} />
+                  </div>
+                  <span className="share-progress-text">
+                    {videoPhase === 'arming'
+                      ? 'Preparando la grabación…'
+                      : videoPhase === 'closing' || videoProgress >= 1
+                        ? 'Cerrando el loop…'
+                        : videoProgress < 0.5
+                          ? `Girando el árbol… ${Math.round(videoProgress * 100)}%`
+                          : `Regresando al inicio… ${Math.round(videoProgress * 100)}%`}
+                  </span>
+                </div>
+              ) : videoResult ? (
+                <div className="share-video-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm btn-block"
+                    onClick={shareStoryVideo}
+                    disabled={imageBusy}
+                  >
+                    {imageBusy
+                      ? 'Preparando…'
+                      : mobile
+                        ? `Compartir / guardar video (.${videoResult.ext})`
+                        : `Descargar video (.${videoResult.ext})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm btn-block"
+                    onClick={recordStory}
+                    disabled={imageBusy}
+                  >
+                    🎥 Grabar otro
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-block"
+                  onClick={recordStory}
+                  disabled={imageBusy}
+                >
+                  🎥 Grabar video loop
+                </button>
+              )}
+            </div>
+
+            <div className="share-option share-option-link">
+              <div className="share-option-title">🔗 Link del árbol</div>
+              <div className="share-link-row">
+                <code className="share-link">{link}</code>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={copyLink}>
+                  Copiar
+                </button>
+              </div>
+            </div>
+
+            <p className="share-note">
+              💡 En las historias de Instagram el link no se puede tocar: agrega el sticker de
+              enlace con tu URL. El video se repite solo mientras dure tu historia.
+            </p>
           </div>
         </div>
       </Modal>

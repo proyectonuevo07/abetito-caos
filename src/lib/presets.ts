@@ -177,35 +177,18 @@ export const PALETTES: Record<PaletteId, PaletteDef> = {
 export const TOPPERS: Option<TopperId>[] = [
   { id: 'estrella', label: 'Estrella', emoji: '⭐' },
   { id: 'estrella_neon', label: 'Estrella neón', emoji: '🌟' },
-  { id: 'alien', label: 'Alien', emoji: '👽' },
-  { id: 'pizza', label: 'Pizza', emoji: '🍕' },
-  { id: 'gato', label: 'Gato', emoji: '🐱' },
   { id: 'corona', label: 'Corona', emoji: '👑' },
-  { id: 'calavera', label: 'Calavera', emoji: '💀' },
   { id: 'corazon', label: 'Corazón', emoji: '❤️' },
-  { id: 'fuego', label: 'Fuego', emoji: '🔥' },
-  { id: 'hongo', label: 'Hongo', emoji: '🍄' },
-  { id: 'fantasma', label: 'Fantasma', emoji: '👻' },
+  { id: 'bola', label: 'Esfera', emoji: '🔮' },
+  { id: 'punta', label: 'Punta', emoji: '🔺' },
   { id: 'ninguno', label: 'Sin copete', emoji: '🚫' },
 ];
 
-export const TOPPER_EMOJI: Partial<Record<TopperId, string>> = {
-  alien: '👽',
-  pizza: '🍕',
-  gato: '🐱',
-  corona: '👑',
-  calavera: '💀',
-  corazon: '❤️',
-  fuego: '🔥',
-  hongo: '🍄',
-  fantasma: '👻',
-};
-
 export const ORNAMENT_OPTIONS: Option<OrnamentId>[] = [
   { id: 'mix', label: 'Surtido', emoji: '🎊' },
-  { id: 'bolas', label: 'Bolas', emoji: '🔴' },
+  { id: 'bolas', label: 'Esferas', emoji: '🔴' },
   { id: 'estrellas', label: 'Estrellas', emoji: '✨' },
-  { id: 'emojis', label: 'Emojis', emoji: '😜' },
+  { id: 'copos', label: 'Copos', emoji: '❄️' },
   { id: 'luces', label: 'Foquitos', emoji: '💡' },
   { id: 'ninguno', label: 'Nada', emoji: '🚫' },
 ];
@@ -334,7 +317,6 @@ export const PARTICLES: Option<ParticleId>[] = [
   { id: 'estrellas', label: 'Luciérnagas', emoji: '✨' },
   { id: 'confeti', label: 'Confeti', emoji: '🎊' },
   { id: 'burbujas', label: 'Burbujas', emoji: '🫧' },
-  { id: 'emojis', label: 'Emojis voladores', emoji: '😜' },
 ];
 
 export const MUSIC_OPTIONS: Option<MusicId>[] = [
@@ -440,12 +422,6 @@ export const RIBBON_COLORS: { id: string; label: string; hex: string }[] = [
 export const wrapHex = (id: string) => WRAP_COLORS.find((c) => c.id === id)?.hex ?? '#e63946';
 export const ribbonHex = (id: string) => RIBBON_COLORS.find((c) => c.id === id)?.hex ?? '#ffd166';
 
-export const EMOJI_ORNAMENTS = [
-  '🎅', '🦌', '🍭', '🔔', '⭐', '🎁', '👽', '💀', '🍕', '😂',
-  '👑', '🐈', '🧦', '🕶️', '❄️', '🍬', '💖', '🍩', '🦖', '🥑',
-  '🍄', '👻', '🤖', '🐸', '🍟', '🌮',
-];
-
 export const REACTION_EMOJIS = ['❤️', '😂', '🔥', '🎄', '👽', '💀', '🎁', '😱', '🥹', '🍕'];
 
 export const CAOS_EFFECTS: { id: CaosEffectId; label: string; emoji: string }[] = [
@@ -458,7 +434,6 @@ export const CAOS_EFFECTS: { id: CaosEffectId; label: string; emoji: string }[] 
   { id: 'arcoiris', label: 'Modo arcoíris', emoji: '🌈' },
   { id: 'alien', label: 'Invasión alien', emoji: '👽' },
   { id: 'confeti', label: 'Lluvia de confeti', emoji: '🎊' },
-  { id: 'emojis', label: 'Lluvia de emojis', emoji: '😜' },
 ];
 
 export const CAOS_MAP = Object.fromEntries(
@@ -560,7 +535,7 @@ export const PRESETS: PresetDef[] = [
     shape: 'nube',
     palette: 'sakura',
     topper: 'corazon',
-    ornaments: 'emojis',
+    ornaments: 'copos',
     ornamentDensity: 60,
     lightStyle: 'puntos',
     lightColor: 'moradas',
@@ -629,8 +604,8 @@ export const PRESETS: PresetDef[] = [
   preset('alien', 'Alien', '👽', {
     shape: 'clasico',
     palette: 'alien',
-    topper: 'alien',
-    ornaments: 'emojis',
+    topper: 'bola',
+    ornaments: 'bolas',
     ornamentDensity: 70,
     lightStyle: 'espiral',
     lightColor: 'verdes',
@@ -657,7 +632,7 @@ export const PRESETS: PresetDef[] = [
   preset('infierno', 'Villano', '😈', {
     shape: 'minimal',
     palette: 'fuego',
-    topper: 'calavera',
+    topper: 'punta',
     ornaments: 'luces',
     ornamentDensity: 60,
     lightStyle: 'espiral',

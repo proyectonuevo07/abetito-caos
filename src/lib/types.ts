@@ -19,18 +19,13 @@ export type PaletteId =
 export type TopperId =
   | 'estrella'
   | 'estrella_neon'
-  | 'alien'
-  | 'pizza'
-  | 'gato'
   | 'corona'
-  | 'calavera'
   | 'corazon'
-  | 'fuego'
-  | 'hongo'
-  | 'fantasma'
+  | 'bola'
+  | 'punta'
   | 'ninguno';
 
-export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'emojis' | 'luces' | 'ninguno';
+export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'copos' | 'luces' | 'ninguno';
 export type LightStyleId = 'ninguna' | 'espiral' | 'puntos';
 export type LightColorId = 'calidas' | 'frias' | 'rgb' | 'rojas' | 'verdes' | 'moradas' | 'doradas';
 export type BgId =
@@ -46,7 +41,7 @@ export type BgId =
   | 'matrix'
   | 'discoteca'
   | 'infierno';
-export type ParticleId = 'ninguna' | 'estrellas' | 'confeti' | 'burbujas' | 'emojis';
+export type ParticleId = 'ninguna' | 'estrellas' | 'confeti' | 'burbujas';
 export type MusicId = 'ninguna' | 'navidad' | 'lofi' | 'caos';
 
 export type GiftTypeId = 'normal' | 'carta' | 'musica' | 'dorado' | 'bomba' | 'carbon';
@@ -61,8 +56,7 @@ export type CaosEffectId =
   | 'giro'
   | 'arcoiris'
   | 'alien'
-  | 'confeti'
-  | 'emojis';
+  | 'confeti';
 
 export interface TreeConfig {
   version: 1;

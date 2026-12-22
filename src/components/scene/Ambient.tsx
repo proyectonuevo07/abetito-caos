@@ -1,13 +1,24 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { PaletteId, ParticleId, TreeConfig } from '../../lib/types';
-import { BACKGROUNDS, EMOJI_ORNAMENTS, PALETTES } from '../../lib/presets';
-import { EmojiSprite, getGlowTexture } from './textures';
+import { BACKGROUNDS, PALETTES } from '../../lib/presets';
+import { getBubbleTexture, getGlowTexture } from './textures';
 import { hashStr, mulberry32 } from '../../lib/random';
 import { isMobileViewport } from '../../lib/perf';
 
-const CONFETTI_COLORS = ['#e8a598', '#f0d49a', '#a8d5ba', '#a9c9e0', '#c9b6e4', '#f3c6d3', '#ffffff', '#e8c477'];
+const CONFETTI_COLORS = [
+  '#ef6f6c',
+  '#f6bd60',
+  '#6fa8dc',
+  '#b388eb',
+  '#f28482',
+  '#ffd166',
+  '#7bdff2',
+  '#ff8fab',
+  '#84c69b',
+  '#ffffff',
+];
 
 /* ------------------------------- suelo ---------------------------------- */
 
@@ -86,27 +97,27 @@ export function Snow({ intensity }: { intensity: number }) {
 }
 
 /* --------------------------- partículas extra ---------------------------- */
+/*  Cada tipo tiene su propio render para que se note la diferencia:          */
+/*  - luciérnagas: puntos de luz aditivos que orbitan y flotan                  */
+/*  - burbujas: círculos translúcidos con contorno y brillo, suben despacio     */
+/*  - confeti: rectangulitos y circulitos de colores que caen girando           */
 
 export function ExtraParticles({ kind, palette }: { kind: ParticleId; palette: PaletteId }) {
   if (kind === 'ninguna') return null;
-  if (kind === 'emojis') return <EmojiFloaties />;
-  return <PointCloud kind={kind} palette={palette} />;
+  if (kind === 'burbujas') return <Bubbles />;
+  if (kind === 'confeti') return <Confetti />;
+  return <Fireflies palette={palette} />;
 }
 
-function PointCloud({
-  kind,
-  palette,
-}: {
-  kind: 'estrellas' | 'confeti' | 'burbujas';
-  palette: PaletteId;
-}) {
+/* ----------------------------- luciérnagas ------------------------------ */
+
+function Fireflies({ palette }: { palette: PaletteId }) {
   const mobile = useMemo(() => isMobileViewport(), []);
-  const fullCount = kind === 'estrellas' ? 28 : kind === 'confeti' ? 90 : 34;
-  const count = mobile ? Math.round(fullCount * 0.5) : fullCount;
+  const count = mobile ? 14 : 28;
   const points = useRef<THREE.Points>(null);
 
   const data = useMemo(() => {
-    const rng = mulberry32(hashStr('extra|' + kind));
+    const rng = mulberry32(hashStr('extra|estrellas'));
     const pal = PALETTES[palette];
     const base = new Float32Array(count * 3);
     const pos = new Float32Array(count * 3);
@@ -114,30 +125,14 @@ function PointCloud({
     const extra = new Float32Array(count * 2);
     const temp = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      if (kind === 'estrellas') {
-        const a = rng() * Math.PI * 2;
-        const r = 2.3 + rng() * 2.7;
-        base[i * 3] = Math.cos(a) * r;
-        base[i * 3 + 1] = 0.6 + rng() * 5.6;
-        base[i * 3 + 2] = Math.sin(a) * r;
-        temp.set(rng() < 0.5 ? pal.glow : pal.ornaments[Math.floor(rng() * pal.ornaments.length)]);
-        extra[i * 2] = 0.1 + rng() * 0.12; // velocidad orbital
-        extra[i * 2 + 1] = rng() * 6.28;
-      } else if (kind === 'confeti') {
-        base[i * 3] = (rng() - 0.5) * 12;
-        base[i * 3 + 1] = rng() * 9.2;
-        base[i * 3 + 2] = (rng() - 0.5) * 6 - 0.5;
-        temp.set(CONFETTI_COLORS[Math.floor(rng() * CONFETTI_COLORS.length)]);
-        extra[i * 2] = 1.1 + rng() * 1.6;
-        extra[i * 2 + 1] = rng() * 6.28;
-      } else {
-        base[i * 3] = (rng() - 0.5) * 7;
-        base[i * 3 + 1] = rng() * 8;
-        base[i * 3 + 2] = (rng() - 0.5) * 5 - 0.5;
-        temp.set(rng() < 0.5 ? '#bde9ff' : '#e0f7ff');
-        extra[i * 2] = 0.35 + rng() * 0.55;
-        extra[i * 2 + 1] = rng() * 6.28;
-      }
+      const a = rng() * Math.PI * 2;
+      const r = 2.3 + rng() * 2.7;
+      base[i * 3] = Math.cos(a) * r;
+      base[i * 3 + 1] = 0.6 + rng() * 5.6;
+      base[i * 3 + 2] = Math.sin(a) * r;
+      temp.set(rng() < 0.55 ? pal.glow : pal.ornaments[Math.floor(rng() * pal.ornaments.length)]);
+      extra[i * 2] = 0.1 + rng() * 0.12;
+      extra[i * 2 + 1] = rng() * 6.28;
       pos[i * 3] = base[i * 3];
       pos[i * 3 + 1] = base[i * 3 + 1];
       pos[i * 3 + 2] = base[i * 3 + 2];
@@ -146,7 +141,7 @@ function PointCloud({
       col[i * 3 + 2] = temp.b;
     }
     return { base, pos, col, extra };
-  }, [kind, palette, count]);
+  }, [palette, count]);
 
   useFrame(() => {
     const geo = points.current?.geometry;
@@ -157,33 +152,20 @@ function PointCloud({
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
       const phase = extra[i * 2 + 1];
-      if (kind === 'estrellas') {
-        const a = t * extra[i * 2];
-        const cos = Math.cos(a);
-        const sin = Math.sin(a);
-        const bx = base[i3];
-        const bz = base[i3 + 2];
-        arr[i3] = bx * cos - bz * sin;
-        arr[i3 + 1] = base[i3 + 1] + Math.sin(t * 0.8 + phase) * 0.4;
-        arr[i3 + 2] = bx * sin + bz * cos;
-      } else if (kind === 'confeti') {
-        arr[i3] = base[i3] + Math.sin(t * 1.2 + phase) * 0.3;
-        arr[i3 + 1] = ((((base[i3 + 1] - t * extra[i * 2]) % 9.2) + 9.2) % 9.2) - 0.1;
-        arr[i3 + 2] = base[i3 + 2];
-      } else {
-        arr[i3] = base[i3] + Math.sin(t * 0.8 + phase) * 0.35;
-        arr[i3 + 1] = ((base[i3 + 1] + t * extra[i * 2]) % 8.6) + 0.1;
-        arr[i3 + 2] = base[i3 + 2];
-      }
+      const a = t * extra[i * 2];
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const bx = base[i3];
+      const bz = base[i3 + 2];
+      arr[i3] = bx * cos - bz * sin;
+      arr[i3 + 1] = base[i3 + 1] + Math.sin(t * 0.8 + phase) * 0.4;
+      arr[i3 + 2] = bx * sin + bz * cos;
     }
     geo.attributes.position.needsUpdate = true;
   });
 
-  const size = kind === 'estrellas' ? 0.22 : kind === 'confeti' ? 0.17 : 0.2;
-  const opacity = kind === 'estrellas' ? 0.95 : kind === 'confeti' ? 0.95 : 0.55;
-
   return (
-    <points key={`${kind}-${palette}`} ref={points} frustumCulled={false}>
+    <points key={`fireflies-${palette}-${count}`} ref={points} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[data.pos, 3]} />
         <bufferAttribute attach="attributes-color" args={[data.col, 3]} />
@@ -191,63 +173,199 @@ function PointCloud({
       <pointsMaterial
         map={getGlowTexture()}
         vertexColors
-        size={size}
+        size={0.3}
         sizeAttenuation
         transparent
-        opacity={opacity}
+        opacity={1}
         depthWrite={false}
-        blending={kind === 'confeti' ? THREE.NormalBlending : THREE.AdditiveBlending}
+        blending={THREE.AdditiveBlending}
       />
     </points>
   );
 }
 
-/* --------------------------- emojis flotantes ---------------------------- */
+/* ------------------------------- burbujas -------------------------------- */
 
-interface FloatyProps {
-  emoji: string;
+function Bubbles() {
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const count = mobile ? 22 : 40;
+  const points = useRef<THREE.Points>(null);
+
+  const data = useMemo(() => {
+    const rng = mulberry32(hashStr('extra|burbujas'));
+    const pos = new Float32Array(count * 3);
+    const base = new Float32Array(count * 3);
+    const speed = new Float32Array(count);
+    const phase = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      base[i * 3] = (rng() - 0.5) * 7.4;
+      base[i * 3 + 1] = rng() * 9;
+      base[i * 3 + 2] = (rng() - 0.5) * 5 - 0.4;
+      speed[i] = 0.32 + rng() * 0.55;
+      phase[i] = rng() * 6.28;
+      pos[i * 3] = base[i * 3];
+      pos[i * 3 + 1] = base[i * 3 + 1];
+      pos[i * 3 + 2] = base[i * 3 + 2];
+    }
+    return { pos, base, speed, phase };
+  }, [count]);
+
+  useFrame(() => {
+    const geo = points.current?.geometry;
+    if (!geo) return;
+    const arr = geo.attributes.position.array as Float32Array;
+    const t = performance.now() / 1000;
+    const { base, speed, phase } = data;
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const ph = phase[i];
+      arr[i3] = base[i3] + Math.sin(t * 0.75 + ph) * 0.4;
+      arr[i3 + 1] = ((base[i3 + 1] + t * speed[i]) % 9.2) + 0.15;
+      arr[i3 + 2] = base[i3 + 2] + Math.cos(t * 0.55 + ph) * 0.18;
+    }
+    geo.attributes.position.needsUpdate = true;
+  });
+
+  return (
+    <points key={`bubbles-${count}`} ref={points} frustumCulled={false}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[data.pos, 3]} />
+      </bufferGeometry>
+      <pointsMaterial
+        map={getBubbleTexture()}
+        color="#ffffff"
+        size={0.56}
+        sizeAttenuation
+        transparent
+        opacity={0.95}
+        depthWrite={false}
+        alphaTest={0.01}
+        blending={THREE.NormalBlending}
+      />
+    </points>
+  );
+}
+
+/* -------------------------------- confeti -------------------------------- */
+
+interface Piece {
   x: number;
   y0: number;
   z: number;
   speed: number;
+  sway: number;
+  swaySpeed: number;
   phase: number;
-  scale: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  color: string;
 }
 
-function Floaty({ emoji, x, y0, z, speed, phase, scale }: FloatyProps) {
-  const ref = useRef<THREE.Group>(null);
-  useFrame(() => {
-    if (!ref.current) return;
-    const t = performance.now() / 1000;
-    const y = ((y0 + t * speed) % 8.6) + 0.2;
-    ref.current.position.set(x + Math.sin(t * 0.7 + phase) * 0.35, y, z);
-  });
-  return (
-    <group ref={ref}>
-      <EmojiSprite emoji={emoji} scale={scale} />
-    </group>
-  );
-}
-
-function EmojiFloaties() {
-  const items = useMemo(() => {
-    const rng = mulberry32(hashStr('float-emojis'));
-    const total = isMobileViewport() ? 10 : 16;
-    return Array.from({ length: total }, () => ({
-      emoji: EMOJI_ORNAMENTS[Math.floor(rng() * EMOJI_ORNAMENTS.length)],
-      x: (rng() - 0.5) * 8.5,
-      y0: rng() * 8.6,
-      z: (rng() - 0.5) * 5 - 0.6,
-      speed: 0.3 + rng() * 0.35,
+function makePieces(seed: string, count: number, yOffset: number): Piece[] {
+  const rng = mulberry32(hashStr(seed));
+  const pieces: Piece[] = [];
+  for (let i = 0; i < count; i++) {
+    pieces.push({
+      x: (rng() - 0.5) * 12,
+      y0: (yOffset + rng()) * 9.4,
+      z: (rng() - 0.5) * 6 - 0.5,
+      speed: 0.95 + rng() * 1.5,
+      sway: 0.25 + rng() * 0.35,
+      swaySpeed: 1.1 + rng() * 1.6,
       phase: rng() * 6.28,
-      scale: 0.42 + rng() * 0.26,
-    }));
-  }, []);
+      rx: rng() * 6.28,
+      ry: rng() * 6.28,
+      rz: rng() * 6.28,
+      sx: (rng() - 0.5) * 4.5,
+      sy: (rng() - 0.5) * 5.5,
+      sz: (rng() - 0.5) * 4,
+      color: CONFETTI_COLORS[Math.floor(rng() * CONFETTI_COLORS.length)],
+    });
+  }
+  return pieces;
+}
+
+const CONFETTI_H = 9.6;
+
+function Confetti() {
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const total = mobile ? 46 : 100;
+  const rectCount = Math.round(total * 0.62);
+  const circleCount = total - rectCount;
+
+  const rectRef = useRef<THREE.InstancedMesh>(null);
+  const circleRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const tempColor = useMemo(() => new THREE.Color(), []);
+
+  const rects = useMemo(() => makePieces('confetti-rects', rectCount, 0), [rectCount]);
+  const circles = useMemo(() => makePieces('confetti-circles', circleCount, 0.37), [circleCount]);
+
+  const applyColors = () => {
+    const rm = rectRef.current;
+    const cm = circleRef.current;
+    if (rm) {
+      rects.forEach((p, i) => rm.setColorAt(i, tempColor.set(p.color)));
+      if (rm.instanceColor) rm.instanceColor.needsUpdate = true;
+    }
+    if (cm) {
+      circles.forEach((p, i) => cm.setColorAt(i, tempColor.set(p.color)));
+      if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
+    }
+  };
+
+  const updatePieces = (mesh: THREE.InstancedMesh | null, pieces: Piece[], t: number) => {
+    if (!mesh) return;
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      const y = ((((p.y0 - t * p.speed) % CONFETTI_H) + CONFETTI_H) % CONFETTI_H) + 0.12;
+      dummy.position.set(p.x + Math.sin(t * p.swaySpeed + p.phase) * p.sway, y, p.z);
+      dummy.rotation.set(p.rx + t * p.sx, p.ry + t * p.sy, p.rz + t * p.sz);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  useLayoutEffect(() => {
+    applyColors();
+    const t = performance.now() / 1000;
+    updatePieces(rectRef.current, rects, t);
+    updatePieces(circleRef.current, circles, t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rects, circles]);
+
+  useFrame(() => {
+    const t = performance.now() / 1000;
+    updatePieces(rectRef.current, rects, t);
+    updatePieces(circleRef.current, circles, t);
+  });
+
   return (
     <group>
-      {items.map((it, i) => (
-        <Floaty key={i} {...it} />
-      ))}
+      <instancedMesh
+        key={`confetti-rects-${rectCount}`}
+        ref={rectRef}
+        args={[undefined, undefined, rectCount]}
+        frustumCulled={false}
+      >
+        <planeGeometry args={[0.17, 0.27]} />
+        <meshBasicMaterial side={THREE.DoubleSide} toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh
+        key={`confetti-circles-${circleCount}`}
+        ref={circleRef}
+        args={[undefined, undefined, circleCount]}
+        frustumCulled={false}
+      >
+        <circleGeometry args={[0.09, 12]} />
+        <meshBasicMaterial side={THREE.DoubleSide} toneMapped={false} />
+      </instancedMesh>
     </group>
   );
 }
