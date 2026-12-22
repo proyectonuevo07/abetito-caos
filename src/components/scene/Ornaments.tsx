@@ -195,8 +195,6 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
 
   return (
     <group>
-      {config.ornaments !== 'ninguno' && <BeadGarland def={def} seed={seed} />}
-
       {items.map((o, i) => {
         if (o.kind === 'bola') {
           return (
