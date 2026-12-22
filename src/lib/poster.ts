@@ -91,14 +91,17 @@ function drawStoryFrame(
   ctx.textBaseline = 'alphabetic';
 
   // Título
-  const title = input.title.trim() || 'Mi árbol';
-  const titleSize = fitFont(ctx, title, 600, 88 * k, 46 * k, W - 120 * k, FONT_DISPLAY);
-  const titleY = Math.round(H * 0.648);
+  const rawName = input.title.trim() || 'Mi árbol';
+  const title = rawName.toLowerCase().startsWith('el árbol de') ? rawName : `El árbol de ${rawName}`;
+  const titleSize = fitFont(ctx, title, 600, 84 * k, 42 * k, W - 120 * k, FONT_DISPLAY);
+  const titleY = Math.round(H * 0.14);
+  ctx.save();
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.7)';
+  ctx.shadowBlur = 18 * k;
   ctx.fillStyle = ink;
-  ctx.font = `600 ${titleSize}px ${FONT_DISPLAY}`;
+  ctx.font = `700 ${titleSize}px ${FONT_DISPLAY}`;
   ctx.fillText(title, W / 2, titleY);
-
-  // Mensaje (máx. 2 líneas)
+  ctx.restore();  // Mensaje (máx. 2 líneas)
   let cursor = titleY + 22 * k;
   const message = input.message.trim();
   let consumed = 0;
@@ -110,6 +113,29 @@ function drawStoryFrame(
       ctx.fillText(line, W / 2, cursor + (34 + i * 44) * k);
     });
     consumed = 34 * k + lines.length * 44 * k;
+  }
+
+  // Regalitos decorativos
+  const giftsY = Math.round(H * 0.79);
+  const giftColors = ['#e86a7a','#7bc89a','#f3c45a','#8fb7ff','#f0a3c2','#ff9f7a'];
+  const ribbonColors = ['#fff3bf','#ffffff','#d94f5c','#ffe08a','#8b5cf6','#ffffff'];
+  const total = 6;
+  const gw = 46 * k;
+  const gap = 18 * k;
+  const startX = W/2 - ((total*gw + (total-1)*gap)/2);
+  for(let i=0;i<total;i++){
+    const gx = startX + i*(gw+gap);
+    const gy = giftsY + (i%2===0?0:-7*k);
+    const gh = gw*0.78;
+    ctx.fillStyle = giftColors[i];
+    roundRect(ctx, gx, gy, gw, gh, 6*k); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    roundRect(ctx, gx, gy, gw, gh*0.28, 6*k); ctx.fill();
+    ctx.fillStyle = ribbonColors[i];
+    ctx.fillRect(gx + gw*0.42, gy, gw*0.16, gh);
+    ctx.fillRect(gx, gy + gh*0.38, gw, gh*0.16);
+    ctx.beginPath(); ctx.ellipse(gx+gw*0.35, gy-4*k, gw*0.16, gw*0.1, -0.4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(gx+gw*0.65, gy-4*k, gw*0.16, gw*0.1, 0.4, 0, Math.PI*2); ctx.fill();
   }
 
   // Píldora con el link

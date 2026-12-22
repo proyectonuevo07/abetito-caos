@@ -291,7 +291,7 @@ export function TreeView() {
   const sceneCfg = useMemo(() => resolveConfig(tree?.config), [tree?.config]);
   const openAtMs = tree ? new Date(tree.open_at).getTime() : Number.MAX_SAFE_INTEGER;
   const isOpenNow = !!tree && nowTick >= openAtMs;
-  const canOpen = isOpenNow || isOwner;
+  const canOpen = isOpenNow;
   const musicTrack = sceneCfg.music;
   const tuneOf = (g: GiftRecord): 'navidad' | 'lofi' => (g.song === 'lofi' ? 'lofi' : 'navidad');
   const link = tree ? shareLink(tree.slug) : '';
@@ -347,7 +347,7 @@ export function TreeView() {
   useEffect(() => {
     if (!tree && !treeId) return;
     if (!tree) return;
-    if (!(isOwner || nowTick >= openAtMs)) return;
+    if (nowTick < openAtMs) return;
     const pending = gifts.filter((g) => g.opened_at && messages[g.id] === undefined);
     if (pending.length === 0) return;
     let cancelled = false;
@@ -1150,8 +1150,8 @@ export function TreeView() {
                 : isOpenNow
                   ? '¡Ya se pueden abrir! Toca cualquiera para leer su mensaje.'
                   : isOwner
-                    ? 'Como dueño puedes abrirlos antes de tiempo. Los nombres los ve todo el mundo; los mensajes siguen siendo secretos para los demás.'
-                    : `Los nombres los ve todo el mundo ✨ Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
+                    ? 'Los nombres los ve todo el mundo. Los mensajes se revelan el 25 de diciembre.'
+                    : `Los nombres los ve todo el mundo. Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
             </p>
             {gifts.length > MAX_VISIBLE_GIFTS && (
               <p className="hint">
