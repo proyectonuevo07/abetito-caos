@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { GiftCard } from '../components/GiftCard';
 import { GiftForm } from '../components/GiftForm';
@@ -81,6 +81,7 @@ const KONAMI = [
 export function TreeView() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [tree, setTree] = useState<TreeRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -147,6 +148,19 @@ export function TreeView() {
       return next;
     });
   };
+
+  // captura ?owner=CODE (link de dueño)
+  useEffect(() => {
+    const oc = searchParams.get('owner');
+    if (oc && slug) {
+      const code = oc.trim().toUpperCase();
+      if (code) {
+        saveOwnerCode(slug, code);
+        setOwnerCode(code);
+        setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('owner'); return n; }, { replace: true });
+      }
+    }
+  }, [slug, searchParams, setSearchParams]);
 
   /* ------------------------------ carga ------------------------------ */
   useEffect(() => {
@@ -347,14 +361,14 @@ export function TreeView() {
   useEffect(() => {
     if (!tree && !treeId) return;
     if (!tree) return;
-    if (!(isOwner || nowTick >= openAtMs)) return;
+    if (!(nowTick >= openAtMs)) return;
     const pending = gifts.filter((g) => g.opened_at && messages[g.id] === undefined);
     if (pending.length === 0) return;
     let cancelled = false;
     (async () => {
       for (const g of pending) {
         try {
-          const res = await backend.openGift(tree.slug, g.id, isOwner ? ownerCode ?? undefined : undefined);
+          const res = await backend.openGift(tree.slug, g.id);
           if (cancelled) return;
           setMessages((m) => (m[g.id] !== undefined ? m : { ...m, [g.id]: res.message }));
           break; // el siguiente se pide en la próxima pasada
@@ -521,12 +535,18 @@ export function TreeView() {
   const openGiftFlow = async (g: GiftRecord) => {
     if (!tree) return;
     audio.unlock();
+    // Solo se abren el 25 (o la fecha configurada). Antes: solo se ve el nombre sobre el regalo.
+    if (Date.now() < openAtMs) {
+      audio.play('locked');
+      toast(`🎁 Este regalito se abre el ${formatDateLong(tree.open_at)}. ¡Vuelve ese día!`);
+      return;
+    }
     if (messages[g.id] !== undefined) {
       setActive({ gift: g, message: messages[g.id] });
       return;
     }
     try {
-      const res = await backend.openGift(tree.slug, g.id, isOwner ? ownerCode ?? undefined : undefined);
+      const res = await backend.openGift(tree.slug, g.id);
       setMessages((m) => ({ ...m, [g.id]: res.message }));
       setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, opened_at: res.opened_at } : x)));
       setActive({ gift: { ...g, opened_at: res.opened_at }, message: res.message });

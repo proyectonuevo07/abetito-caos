@@ -246,6 +246,7 @@ export function Create() {
   }
 
   const link = result ? shareLink(result.slug) : '';
+  const ownerLink = result ? shareLink(result.slug) + '?owner=' + encodeURIComponent(result.code) : '';
   const waText = result
     ? `🎄 ¡Mira mi arbolito "${title.trim() || 'Mi árbol'}" y déjame un regalo! 👉 ${link}`
     : '';
@@ -650,12 +651,11 @@ export function Create() {
             <div className="result-emoji">🎉</div>
             <h3>¡Tu árbol está listo!</h3>
             <p className="panel-sub">
-              Comparte tu link con tus amigos para que le dejen regalos. Guarda tu código de dueño: con él
-              puedes editar el diseño, abrir regalos antes y moderar.
+              Te damos 2 links: uno para compartir y otro solo para ti como dueño.
             </p>
 
             <div className="result-block">
-              <span className="field-label">🔗 Link para compartir</span>
+              <span className="field-label">🔗 Link para compartir (este sí lo mandas)</span>
               <div className="copy-row">
                 <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
                 <button
@@ -663,16 +663,35 @@ export function Create() {
                   className="btn btn-secondary"
                   onClick={async () => {
                     const ok = await copyText(link);
-                    toast(ok ? '📋 Link copiado' : 'No se pudo copiar, cópialo a mano 🙈');
+                    toast(ok ? '📋 Link copiado' : 'No se pudo copiar, cópialo a mano 👀');
                   }}
                 >
                   Copiar
                 </button>
               </div>
+              <p className="hint">Con este link tus compas pueden dejar regalos. No pueden abrirlos antes del 25.</p>
             </div>
 
             <div className="result-block">
-              <span className="field-label">🔑 Tu código de dueño (¡no lo compartas!)</span>
+              <span className="field-label">👑 Tu link de dueño (guárdalo, no lo compartas)</span>
+              <div className="copy-row">
+                <input className="input" readOnly value={ownerLink} onFocus={(e) => e.target.select()} />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={async () => {
+                    const ok = await copyText(ownerLink);
+                    toast(ok ? '👑 Link de dueño copiado' : 'No se pudo copiar, cópialo a mano 👀');
+                  }}
+                >
+                  Copiar
+                </button>
+              </div>
+              <p className="hint">Con este entras como dueño para ver tu árbol y, el día 25, abrir los regalos. También guardamos tu código en este navegador.</p>
+            </div>
+
+            <div className="result-block">
+              <span className="field-label">🔑 Tu código de dueño (respaldo)</span>
               <div className="copy-row">
                 <div className="code-display">{result.code}</div>
                 <button
@@ -680,13 +699,12 @@ export function Create() {
                   className="btn btn-secondary"
                   onClick={async () => {
                     const ok = await copyText(result.code);
-                    toast(ok ? '🔑 Código copiado' : 'No se pudo copiar, apúntalo a mano 🙈');
+                    toast(ok ? '🔑 Código copiado' : 'No se pudo copiar, apúntalo a mano 👀');
                   }}
                 >
                   Copiar
                 </button>
               </div>
-              <p className="hint">También lo guardamos en este navegador. Si cambias de dispositivo, entra con “Abrir con mi código”.</p>
             </div>
 
             <div className="result-actions">
