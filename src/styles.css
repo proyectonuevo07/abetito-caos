@@ -1,6 +1,6 @@
-﻿/* ==========================================================================
-   Abetito Caos â€” estilos globales
-   EstÃ©tica: pastel, minimalista, glass suave, mucho aire.
+/* ==========================================================================
+   Abetito Caos — estilos globales
+   Estética: pastel, minimalista, glass suave, mucho aire.
    ========================================================================== */
 
 :root {
@@ -843,7 +843,7 @@ button {
   font-size: 0.85rem;
 }
 
-/* secciones genÃ©ricas (por si se reutilizan) */
+/* secciones genéricas (por si se reutilizan) */
 
 .section {
   position: relative;
@@ -1537,7 +1537,7 @@ button {
   -webkit-backdrop-filter: blur(6px);
 }
 
-/* mÃºsica */
+/* música */
 
 .music-list {
   display: grid;
@@ -1761,7 +1761,7 @@ button {
 }
 
 /* --------------------------------------------------------------------------
-   Vista del Ã¡rbol
+   Vista del árbol
    -------------------------------------------------------------------------- */
 
 .tv-page {
@@ -2044,7 +2044,7 @@ button {
   animation: float-up 2.8s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
 }
 
-/* barra del dueÃ±o */
+/* barra del dueño */
 
 .owner-bar {
   width: calc(100% - 56px);
@@ -2426,7 +2426,7 @@ button {
   border-radius: 10px;
 }
 
-/* tarjeta "haz el tuyo" despuÃ©s de dejar un regalo */
+/* tarjeta "haz el tuyo" después de dejar un regalo */
 
 .new-tree-card {
   margin-top: 18px;
@@ -2586,7 +2586,7 @@ button {
   margin-top: 8px;
 }
 
-/* panel del dueÃ±o */
+/* panel del dueño */
 
 .modal-card.owner-modal {
   width: min(640px, 100%);

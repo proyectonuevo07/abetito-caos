@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -15,13 +15,13 @@ interface Ring {
   s: number;
   lift: number;
   phase: number;
-  /** Cada cuÃ¡ntos lugares de la base se coloca (para apilar alineado). */
+  /** Cada cuántos lugares de la base se coloca (para apilar alineado). */
   step?: number;
 }
 
 // Los regalos viven en la orilla de la base (radio 3.45), bien afuera de la
-// copa del Ã¡rbol (el voxel llega a ~2.15) para que nunca los tape.
-// Primer anillo: 18 regalos grandes en el piso; luego se apilan pirÃ¡mide.
+// copa del árbol (el voxel llega a ~2.15) para que nunca los tape.
+// Primer anillo: 18 regalos grandes en el piso; luego se apilan pirámide.
 const BASE_RING_N = 18;
 const RING_R = 2.72;
 const RINGS: Ring[] = [
@@ -47,7 +47,7 @@ function giftSlot(index: number, id: string): Slot | null {
     if (index < acc + ring.n) {
       const idx = index - acc;
       const j = idx * (ring.step ?? 1);
-      // La posiciÃ³n depende solo del lugar (no del regalo) para que las capas
+      // La posición depende solo del lugar (no del regalo) para que las capas
       // de arriba queden justo encima de las de abajo y nada se recorra.
       const slotRng = mulberry32(hashStr('gift-slot|' + j));
       const jitterA = (slotRng() - 0.5) * 0.055;
@@ -454,7 +454,7 @@ function CartaGift({ u, seal }: { u: number; seal: string }) {
 
 /* ------------------------------- caja 3D -------------------------------- */
 
-/** CaÃ­da de un regalo nuevo: segundos que tarda en tocar el suelo y en rebotar. */
+/** Caída de un regalo nuevo: segundos que tarda en tocar el suelo y en rebotar. */
 const FALL_S = 0.62;
 const BOUNCE_S = 0.46;
 const FALL_HEIGHT = 6.6;
@@ -578,15 +578,15 @@ function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }:
     if (hasDrop) {
       const dropT = (now - (dropAt as number)) / 1000;
       if (dropT < 0) {
-        // TodavÃ­a no le toca caer (turno escalonado): espera escondido arriba.
+        // Todavía no le toca caer (turno escalonado): espera escondido arriba.
         g.visible = false;
         if (fx) fx.visible = false;
         return;
       }
       g.visible = true;
       if (dropT < FALL_S) {
-        // CaÃ­da con gravedad: acelera, gira y se estira un poquito por fuera
-        // del anillo (siempre lejos de la copa del Ã¡rbol).
+        // Caída con gravedad: acelera, gira y se estira un poquito por fuera
+        // del anillo (siempre lejos de la copa del árbol).
         const p = dropT / FALL_S;
         const fall = p * p;
         const len = Math.hypot(target.x, target.z) || 1;
@@ -608,7 +608,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }:
       }
 
       const since = dropT - FALL_S;
-      // Rebote cortito y aplastado elÃ¡stico al aterrizar.
+      // Rebote cortito y aplastado elástico al aterrizar.
       let yOff = 0;
       if (since < BOUNCE_S) {
         const b = since / BOUNCE_S;
@@ -717,7 +717,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }:
             />
           </mesh>
 
-          {/* listÃ³n en cruz: cuerpo + tapa */}
+          {/* listón en cruz: cuerpo + tapa */}
           <mesh position={[0, bodyH / 2, 0]} castShadow>
             <boxGeometry args={[u * 0.21, bodyH + 0.01, u + 0.02]} />
             <meshStandardMaterial
@@ -821,7 +821,7 @@ function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }:
   );
 }
 
-/* ------------------------------- montÃ³n --------------------------------- */
+/* ------------------------------- montón --------------------------------- */
 
 interface GiftsPileProps {
   gifts: GiftRecord[];
@@ -829,7 +829,7 @@ interface GiftsPileProps {
   finish?: OrnamentFinishId;
   onGiftHover?: (id: string | null) => void;
   onGiftClick?: (g: GiftRecord) => void;
-  /** Instantes de caÃ­da por id de regalo (solo los reciÃ©n llegados). */
+  /** Instantes de caída por id de regalo (solo los recién llegados). */
   dropAt?: Record<string, number>;
 }
 
