@@ -110,6 +110,10 @@ export function TreeView() {
   const [videoPhase, setVideoPhase] = useState<StoryVideoPhase>('arming');
   const [videoResult, setVideoResult] = useState<StoryVideoState | null>(null);
   const [storySweep, setStorySweep] = useState<StorySweep | null>(null);
+  /** Instante de caída para regalos recién llegados (los que ya estaban no caen). */
+  const [giftDropAt, setGiftDropAt] = useState<Record<string, number>>({});
+  const knownGifts = useRef<Set<string>>(new Set());
+  const scheduledDrops = useRef<number[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const recordCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -123,6 +127,27 @@ export function TreeView() {
   const shakeTimer = useRef<number | null>(null);
   const videoUrlRef = useRef<string | null>(null);
 
+  const scheduleDrop = useCallback((id: string) => {
+    if (!id || knownGifts.current.has(id)) return;
+    knownGifts.current.add(id);
+    const now = performance.now();
+    // Varios regalos que llegan juntos caen escalonados, uno tras otro.
+    scheduledDrops.current = scheduledDrops.current.filter((t) => t > now - 200);
+    const at = now + 160 + scheduledDrops.current.length * 190;
+    scheduledDrops.current.push(at);
+    setGiftDropAt((prev) => ({ ...prev, [id]: at }));
+  }, []);
+
+  const forgetGift = (id: string) => {
+    knownGifts.current.delete(id);
+    setGiftDropAt((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
   /* ------------------------------ carga ------------------------------ */
   useEffect(() => {
     let alive = true;
@@ -133,6 +158,9 @@ export function TreeView() {
     setMessages({});
     setIsOwner(false);
     setJustGifted(false);
+    knownGifts.current = new Set();
+    scheduledDrops.current = [];
+    setGiftDropAt({});
     setOwnerCode(getOwnerCode(slug));
     (async () => {
       try {
@@ -146,6 +174,8 @@ export function TreeView() {
         setTree(t);
         const gs = await backend.getGifts(t);
         if (!alive) return;
+        // Los regalos que ya estaban se quedan quietecitos; solo caen los nuevos.
+        for (const g of gs) knownGifts.current.add(g.id);
         setGifts([...gs].sort((a, b) => a.created_at.localeCompare(b.created_at)));
         setLoading(false);
       } catch (e) {
@@ -201,17 +231,20 @@ export function TreeView() {
     return backend.subscribeGifts(
       { id: treeId, slug: treeSlug },
       {
-        onInsert: (g) =>
+        onInsert: (g) => {
+          scheduleDrop(g.id);
           setGifts((prev) =>
             prev.some((x) => x.id === g.id)
               ? prev
               : [...prev, g].sort((a, b) => a.created_at.localeCompare(b.created_at)),
-          ),
+          );
+        },
         onUpdate: (g) =>
           setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, ...g } : x))),
         onDelete: (id) => {
           setGifts((prev) => prev.filter((x) => x.id !== id));
           setHoveredId((h) => (h === id ? null : h));
+          forgetGift(id);
           setMessages((m) => {
             if (!(id in m)) return m;
             const n = { ...m };
@@ -221,7 +254,7 @@ export function TreeView() {
         },
       },
     );
-  }, [treeId, treeSlug]);
+  }, [treeId, treeSlug, scheduleDrop]);
 
   /* ------------------------- emojis flotantes ------------------------- */
   const pushFloat = useCallback((emoji: string) => {
@@ -259,7 +292,8 @@ export function TreeView() {
   const openAtMs = tree ? new Date(tree.open_at).getTime() : Number.MAX_SAFE_INTEGER;
   const isOpenNow = !!tree && nowTick >= openAtMs;
   const canOpen = isOpenNow || isOwner;
-  const musicTrack = tree?.config?.music ?? 'ninguna';
+  const musicTrack = sceneCfg.music;
+  const tuneOf = (g: GiftRecord): 'navidad' | 'lofi' => (g.song === 'lofi' ? 'lofi' : 'navidad');
   const link = tree ? shareLink(tree.slug) : '';
 
   const giftNames = useMemo(() => {
@@ -465,7 +499,7 @@ export function TreeView() {
         break;
       case 'musica':
         audio.play('open');
-        audio.playTune(g.song ?? 'navidad');
+        audio.playTune(tuneOf(g));
         if (!light) toast('🎵 ¡Suena una cancioncita para ti!');
         break;
       case 'dorado':
@@ -511,6 +545,7 @@ export function TreeView() {
     if (!tree) return;
     audio.unlock();
     const g = await backend.addGift(tree.slug, input);
+    scheduleDrop(g.id);
     setGifts((prev) =>
       prev.some((x) => x.id === g.id)
         ? prev
@@ -533,6 +568,7 @@ export function TreeView() {
     try {
       await backend.deleteGift(tree.slug, g.id, ownerCode);
       setGifts((prev) => prev.filter((x) => x.id !== g.id));
+      forgetGift(g.id);
       setMessages((m) => {
         if (!(g.id in m)) return m;
         const n = { ...m };
@@ -933,6 +969,7 @@ export function TreeView() {
             seed={tree.slug}
             hoveredId={hoveredId}
             className="stage-canvas"
+            giftDropAt={giftDropAt}
             storySweep={storySweep}
           />
 
@@ -1233,7 +1270,7 @@ export function TreeView() {
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       audio.unlock();
-                      audio.playTune(active.gift.song ?? 'navidad');
+                      audio.playTune(tuneOf(active.gift));
                     }}
                   >
                     🎵 Volver a escuchar

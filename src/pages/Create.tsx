@@ -8,8 +8,10 @@ import { friendlyError } from '../lib/errors';
 import { getOwnerCode, saveOwnerCode } from '../lib/code';
 import {
   BACKGROUNDS,
+  BASES,
   DEFAULT_CONFIG,
   LIGHT_COLORS,
+  LIGHT_MODES,
   LIGHT_STYLES,
   MUSIC_OPTIONS,
   ORNAMENT_OPTIONS,
@@ -483,30 +485,69 @@ export function Create() {
               ))}
             </div>
             {config.lightStyle !== 'ninguna' && (
-              <div className="field">
-                <span className="field-label">Color de las luces</span>
-                <div className="chips">
-                  {lightKeys.map((k) => {
-                    const lc = LIGHT_COLORS[k];
-                    return (
+              <>
+                <div className="field">
+                  <span className="field-label">Animación de las luces</span>
+                  <div className="seg seg-4 seg-wrap">
+                    {LIGHT_MODES.map((m) => (
                       <button
-                        key={k}
+                        key={m.id}
                         type="button"
-                        className={`chip chip-light ${config.lightColor === k ? 'is-active' : ''}`}
-                        onClick={() => update({ lightColor: k })}
+                        className={`seg-btn ${config.lightMode === m.id ? 'is-active' : ''}`}
+                        onClick={() => update({ lightMode: m.id })}
+                        title={m.hint}
                       >
-                        <span className="light-dots" aria-hidden="true">
-                          {lc.colors.slice(0, 3).map((c) => (
-                            <span key={c} style={{ background: c }} />
-                          ))}
-                        </span>
-                        {lc.label}
+                        {m.emoji} {m.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <p className="hint">{LIGHT_MODES.find((m) => m.id === config.lightMode)?.hint}</p>
                 </div>
-              </div>
+                <div className="field">
+                  <span className="field-label">Color de las luces</span>
+                  <div className="chips">
+                    {lightKeys.map((k) => {
+                      const lc = LIGHT_COLORS[k];
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`chip chip-light ${config.lightColor === k ? 'is-active' : ''}`}
+                          onClick={() => update({ lightColor: k })}
+                        >
+                          <span className="light-dots" aria-hidden="true">
+                            {lc.colors.slice(0, 3).map((c) => (
+                              <span key={c} style={{ background: c }} />
+                            ))}
+                          </span>
+                          {lc.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
             )}
+          </Section>
+
+          <Section emoji="🌿" title="Base del árbol">
+            <div className="chips">
+              {BASES.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`chip ${config.base === b.id ? 'is-active' : ''}`}
+                  onClick={() => update({ base: b.id })}
+                  title={b.hint}
+                >
+                  {b.emoji} {b.label}
+                </button>
+              ))}
+            </div>
+            <p className="hint">
+              {BASES.find((b) => b.id === config.base)?.hint}. Es el tapete circular donde se apoya tu
+              árbol y quedan los regalos.
+            </p>
           </Section>
 
           <Section emoji="🌌" title="Ambiente y fondo">
@@ -549,6 +590,16 @@ export function Create() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="field field-range">
+              <span className="field-label">✨ Densidad de partículas</span>
+              <Range
+                value={config.particleDensity}
+                onChange={(v) => update({ particleDensity: v })}
+                disabled={config.particles === 'ninguna'}
+              />
+              <p className="hint">Bájala para que las partículas no tapen tu arbolito.</p>
             </div>
           </Section>
 

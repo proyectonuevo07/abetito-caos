@@ -1,9 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Instance, Instances } from '@react-three/drei';
 import * as THREE from 'three';
 import type { PaletteId, ParticleId, TreeConfig } from '../../lib/types';
-import { BACKGROUNDS, PALETTES } from '../../lib/presets';
-import { getBubbleTexture, getGlowTexture } from './textures';
+import { BACKGROUNDS, PALETTES, type PaletteDef } from '../../lib/presets';
+import {
+  getBubbleTexture,
+  getGlowTexture,
+  getPodiumTexture,
+  getShadowTexture,
+} from './textures';
 import { hashStr, mulberry32 } from '../../lib/random';
 import { isMobileViewport } from '../../lib/perf';
 
@@ -20,22 +26,180 @@ const CONFETTI_COLORS = [
   '#ffffff',
 ];
 
+const BASE_RADIUS = 3.45;
+const BASE_THICK = 0.24;
+const GRASS_H = 0.14;
+
 /* ------------------------------- suelo ---------------------------------- */
+
+function mixColor(a: string, b: string, t: number): string {
+  const c = new THREE.Color(a);
+  c.lerp(new THREE.Color(b), t);
+  return `#${c.getHexString()}`;
+}
+
+function GrassTufts({ palette, mobile }: { palette: PaletteDef; mobile: boolean }) {
+  const data = useMemo(() => {
+    const rng = mulberry32(hashStr('grass-tufts|' + palette.foliage[0]));
+    const n = mobile ? 36 : 58;
+    // Pasto siempre verde, aunque el árbol sea rosa, azul o dorado.
+    const colors = ['#6f9d6a', '#86b37f', '#5b8a5a', '#9cc492'];
+    const out: {
+      pos: [number, number, number];
+      rot: [number, number, number];
+      scale: [number, number, number];
+      color: string;
+    }[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2;
+      // matitas alrededor del borde y algunas entre los regalos
+      const r = i < n * 0.72 ? 3.0 + rng() * 0.68 : 2.1 + rng() * 0.9;
+      const h = 0.07 + rng() * 0.13;
+      out.push({
+        pos: [Math.cos(a) * r, h / 2, Math.sin(a) * r],
+        rot: [(rng() - 0.5) * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.5],
+        scale: [0.8 + rng() * 0.6, h / GRASS_H, 0.8 + rng() * 0.6],
+        color: colors[i % colors.length],
+      });
+    }
+    return out;
+  }, [palette, mobile]);
+
+  return (
+    <Instances limit={data.length} castShadow>
+      <coneGeometry args={[0.026, GRASS_H, 5]} />
+      <meshStandardMaterial color="#ffffff" roughness={0.72} />
+      {data.map((t, i) => (
+        <Instance key={i} position={t.pos} rotation={t.rot} scale={t.scale} color={t.color} />
+      ))}
+    </Instances>
+  );
+}
+
+function RugFringe({ count }: { count: number }) {
+  const items = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => {
+        const a = (i / count) * Math.PI * 2;
+        const r = BASE_RADIUS + 0.035;
+        return {
+          pos: [Math.cos(a) * r, -0.036, Math.sin(a) * r] as [number, number, number],
+          rotY: Math.PI / 2 - a,
+        };
+      }),
+    [count],
+  );
+  return (
+    <Instances limit={count}>
+      <boxGeometry args={[0.032, 0.02, 0.16]} />
+      <meshStandardMaterial color="#efe3c6" roughness={0.92} />
+      {items.map((it, i) => (
+        <Instance key={i} position={it.pos} rotation={[0, it.rotY, 0]} />
+      ))}
+    </Instances>
+  );
+}
 
 export function Ground({ config }: { config: TreeConfig }) {
   const palette = PALETTES[config.palette];
   const dark = BACKGROUNDS[config.background]?.dark ?? false;
+  const base = config.base;
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const foliage = palette.foliage[1] ?? palette.foliage[0];
+
+  const tex = useMemo(
+    () =>
+      getPodiumTexture(base, {
+        floor: palette.floor,
+        foliage,
+        accent: palette.ornaments[0],
+        trunk: palette.trunk,
+        dark,
+      }),
+    [base, palette.floor, foliage, palette.ornaments, palette.trunk, dark],
+  );
+
+  const sideColor = useMemo(() => {
+    switch (base) {
+      case 'nieve':
+        return '#e9e1d0';
+      case 'pasto':
+        return mixColor(foliage, '#dbe5c8', 0.55);
+      case 'tapete':
+        return '#5c1724';
+      case 'madera':
+        return '#6e472b';
+      case 'hielo':
+        return '#a8cfdf';
+      default: {
+        const c = new THREE.Color(palette.floor);
+        c.multiplyScalar(0.86);
+        return `#${c.getHexString()}`;
+      }
+    }
+  }, [base, foliage, palette.floor]);
+
+  const rimColor =
+    base === 'tapete' ? '#d9b264' : base === 'hielo' ? '#e8f7fd' : base === 'madera' ? '#a7774a' : '#f6f0e1';
+  const topRough =
+    base === 'hielo' ? 0.12 : base === 'madera' ? 0.56 : base === 'nieve' ? 0.6 : base === 'pasto' ? 0.8 : 0.86;
+  const topClear = base === 'hielo' ? 0.9 : base === 'nieve' ? 0.28 : base === 'madera' ? 0.3 : 0.1;
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-      <circleGeometry args={[3.8, 56]} />
-      <meshStandardMaterial
-        color={palette.floor}
-        emissive={palette.floor}
-        emissiveIntensity={dark ? 0 : 0.42}
-        roughness={0.95}
-        metalness={0}
-      />
-    </mesh>
+    <group>
+      {/* sombra de contacto suave debajo del disco */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -BASE_THICK - 0.012, 0]}>
+        <planeGeometry args={[8.6, 8.6]} />
+        <meshBasicMaterial
+          map={getShadowTexture()}
+          transparent
+          opacity={0.82}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+
+      {/* cuerpo del disco (podio) */}
+      <mesh position={[0, -BASE_THICK / 2, 0]} receiveShadow castShadow>
+        <cylinderGeometry args={[BASE_RADIUS, BASE_RADIUS * 0.985, BASE_THICK, 72]} />
+        <meshPhysicalMaterial
+          color={sideColor}
+          roughness={base === 'hielo' ? 0.2 : base === 'madera' ? 0.7 : 0.72}
+          metalness={base === 'tapete' ? 0.06 : 0.02}
+          clearcoat={base === 'hielo' ? 0.7 : 0.15}
+          clearcoatRoughness={0.4}
+          envMapIntensity={0.35}
+        />
+      </mesh>
+
+      {/* tapa texturizada */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow>
+        <circleGeometry args={[BASE_RADIUS * 0.998, 72]} />
+        <meshPhysicalMaterial
+          color={tex ? '#ffffff' : palette.floor}
+          map={tex ?? undefined}
+          roughness={topRough}
+          metalness={base === 'hielo' ? 0.1 : 0}
+          clearcoat={topClear}
+          clearcoatRoughness={base === 'hielo' ? 0.08 : 0.35}
+          envMapIntensity={base === 'hielo' ? 0.85 : 0.3}
+        />
+      </mesh>
+
+      {/* canto redondeado */}
+      <mesh position={[0, 0.004, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[BASE_RADIUS - 0.015, 0.024, 8, 84]} />
+        <meshStandardMaterial
+          color={rimColor}
+          roughness={base === 'hielo' ? 0.15 : 0.45}
+          metalness={base === 'tapete' ? 0.45 : 0.05}
+          envMapIntensity={0.5}
+        />
+      </mesh>
+
+      {base === 'pasto' && <GrassTufts palette={palette} mobile={mobile} />}
+      {base === 'tapete' && <RugFringe count={mobile ? 52 : 72} />}
+    </group>
   );
 }
 
@@ -102,18 +266,33 @@ export function Snow({ intensity }: { intensity: number }) {
 /*  - burbujas: círculos translúcidos con contorno y brillo, suben despacio     */
 /*  - confeti: rectangulitos y circulitos de colores que caen girando           */
 
-export function ExtraParticles({ kind, palette }: { kind: ParticleId; palette: PaletteId }) {
-  if (kind === 'ninguna') return null;
-  if (kind === 'burbujas') return <Bubbles />;
-  if (kind === 'confeti') return <Confetti />;
-  return <Fireflies palette={palette} />;
+export function ExtraParticles({
+  kind,
+  palette,
+  density,
+}: {
+  kind: ParticleId;
+  palette: PaletteId;
+  density: number;
+}) {
+  const mobile = useMemo(() => isMobileViewport(), []);
+  const d = Math.min(1, Math.max(0, density / 100));
+  if (kind === 'ninguna' || d <= 0) return null;
+  if (kind === 'burbujas') {
+    const count = Math.max(1, Math.round((mobile ? 22 : 40) * d));
+    return <Bubbles count={count} />;
+  }
+  if (kind === 'confeti') {
+    const total = Math.max(4, Math.round((mobile ? 46 : 100) * d));
+    return <Confetti total={total} />;
+  }
+  const count = Math.max(1, Math.round((mobile ? 14 : 28) * d));
+  return <Fireflies palette={palette} count={count} />;
 }
 
 /* ----------------------------- luciérnagas ------------------------------ */
 
-function Fireflies({ palette }: { palette: PaletteId }) {
-  const mobile = useMemo(() => isMobileViewport(), []);
-  const count = mobile ? 14 : 28;
+function Fireflies({ palette, count }: { palette: PaletteId; count: number }) {
   const points = useRef<THREE.Points>(null);
 
   const data = useMemo(() => {
@@ -186,9 +365,7 @@ function Fireflies({ palette }: { palette: PaletteId }) {
 
 /* ------------------------------- burbujas -------------------------------- */
 
-function Bubbles() {
-  const mobile = useMemo(() => isMobileViewport(), []);
-  const count = mobile ? 22 : 40;
+function Bubbles({ count }: { count: number }) {
   const points = useRef<THREE.Points>(null);
 
   const data = useMemo(() => {
@@ -291,11 +468,9 @@ function makePieces(seed: string, count: number, yOffset: number): Piece[] {
 
 const CONFETTI_H = 9.6;
 
-function Confetti() {
-  const mobile = useMemo(() => isMobileViewport(), []);
-  const total = mobile ? 46 : 100;
-  const rectCount = Math.round(total * 0.62);
-  const circleCount = total - rectCount;
+function Confetti({ total }: { total: number }) {
+  const rectCount = Math.max(1, Math.round(total * 0.62));
+  const circleCount = Math.max(1, total - rectCount);
 
   const rectRef = useRef<THREE.InstancedMesh>(null);
   const circleRef = useRef<THREE.InstancedMesh>(null);

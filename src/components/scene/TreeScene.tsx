@@ -103,6 +103,8 @@ export interface TreeSceneProps {
   seed?: string;
   hoveredId?: string | null;
   className?: string;
+  /** Instante (performance.now()) en que cada regalo nuevo debe caer. */
+  giftDropAt?: Record<string, number>;
   /** Activa el vaivén de grabación para la historia en video. */
   storySweep?: StorySweep | null;
 }
@@ -120,6 +122,7 @@ export function TreeScene({
   seed = 'abetito',
   hoveredId = null,
   className = '',
+  giftDropAt,
   storySweep = null,
 }: TreeSceneProps) {
   const cfg = useMemo(() => resolveConfig({ ...config, ...(override ?? {}) }), [config, override]);
@@ -192,11 +195,12 @@ export function TreeScene({
               hoveredId={hoveredId}
               onGiftHover={onGiftHover}
               onGiftClick={onGiftClick}
+              dropAt={giftDropAt}
             />
           )}
           <Ground config={cfg} />
           <Snow intensity={cfg.snow} />
-          <ExtraParticles kind={cfg.particles} palette={cfg.palette} />
+          <ExtraParticles kind={cfg.particles} palette={cfg.palette} density={cfg.particleDensity} />
         </SweepTurntable>
       </Canvas>
     </div>

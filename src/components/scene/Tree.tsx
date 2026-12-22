@@ -4,10 +4,11 @@ import { Instance, Instances } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CaosEffectId, TreeConfig } from '../../lib/types';
 import { PALETTES } from '../../lib/presets';
-import { getShapeDef, getTiers, PUFFS, PUFF_SY, VOXEL } from './shapes';
+import { getShapeDef, getTierGeometry, getTiers, PUFFS, PUFF_SY, VOXEL } from './shapes';
 import { Ornaments } from './Ornaments';
 import { Lights } from './Lights';
 import { Topper } from './Topper';
+import { getFoliageTexture } from './textures';
 import { hashStr, mulberry32 } from '../../lib/random';
 
 interface TreeProps {
@@ -17,6 +18,25 @@ interface TreeProps {
   onTreeClick?: () => void;
 }
 
+/** Material tipo plástico/porcelana con capas de brillo y textura de flocking sutil. */
+function porcelainMaterial(color: string) {
+  const tex = getFoliageTexture();
+  return (
+    <meshPhysicalMaterial
+      color={color}
+      map={tex}
+      roughness={0.36}
+      metalness={0.02}
+      clearcoat={0.7}
+      clearcoatRoughness={0.24}
+      sheen={0.25}
+      sheenColor="#fff7ea"
+      sheenRoughness={0.75}
+      envMapIntensity={0.65}
+    />
+  );
+}
+
 export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
   const group = useRef<THREE.Group>(null);
   const wiggleStart = useRef(0);
@@ -24,6 +44,13 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
   const def = useMemo(() => getShapeDef(config.shape), [config.shape]);
   const tiers = useMemo(() => getTiers(config.shape), [config.shape]);
   const scaleTarget = effect === 'gigante' ? 1.28 : effect === 'enano' ? 0.8 : 1;
+  const foliageTex = getFoliageTexture();
+
+  const trunkColor = useMemo(() => {
+    const c = new THREE.Color(palette.trunk);
+    c.multiplyScalar(0.78);
+    return `#${c.getHexString()}`;
+  }, [palette.trunk]);
 
   const voxel = useMemo(() => {
     if (config.shape !== 'voxel') return [];
@@ -84,39 +111,41 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
     onTreeClick?.();
   };
 
-  const flat = config.shape !== 'minimal';
-  const radial = config.shape === 'minimal' ? 36 : config.shape === 'esbelto' ? 22 : 26;
+  const radial = config.shape === 'esbelto' ? 40 : 52;
 
   return (
     <group ref={group}>
-      {/* Tronco */}
-      <mesh position={[0, 0.5, 0]} castShadow receiveShadow onClick={handleClick}>
-        <cylinderGeometry args={[0.17, 0.27, 1.05, 14]} />
-        <meshStandardMaterial color={palette.trunk} roughness={0.9} metalness={0.02} />
+      {/* Tronco con base ensanchada */}
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow onClick={handleClick}>
+        <cylinderGeometry args={[0.16, 0.25, 0.95, 20]} />
+        <meshStandardMaterial color={trunkColor} roughness={0.88} metalness={0.02} />
+      </mesh>
+      <mesh position={[0, 0.07, 0]} castShadow receiveShadow onClick={handleClick}>
+        <cylinderGeometry args={[0.25, 0.36, 0.15, 20]} />
+        <meshStandardMaterial color={trunkColor} roughness={0.9} metalness={0.02} />
       </mesh>
 
-      {/* Capas en cono (clásico, esbelto, neón, minimal) */}
+      {/* Capas tipo campana redondeada (clásico, esbelto, neón, minimal) */}
       {tiers.map((t, i) => {
         const color = palette.foliage[i % palette.foliage.length];
+        const geo = getTierGeometry(t.r, t.h, radial);
         if (config.shape === 'neon') {
           return (
-            <group key={i} position={[0, t.y, 0]} rotation={[0, i * 0.7, 0]}>
-              <mesh castShadow={false} onClick={handleClick}>
-                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+            <group key={i} position={[0, t.bottom, 0]} rotation={[0, i * 0.7, 0]}>
+              <mesh geometry={geo} castShadow={false} onClick={handleClick}>
                 <meshStandardMaterial
                   color="#0b0722"
-                  roughness={0.35}
+                  roughness={0.28}
                   metalness={0.55}
                   transparent
-                  opacity={0.86}
+                  opacity={0.84}
+                  envMapIntensity={0.8}
                 />
               </mesh>
-              <mesh onClick={handleClick} scale={1.005}>
-                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+              <mesh geometry={geo} onClick={handleClick} scale={1.006}>
                 <meshBasicMaterial color={color} wireframe toneMapped={false} />
               </mesh>
-              <mesh scale={1.014} raycast={() => null}>
-                <coneGeometry args={[t.r, t.h, 14, 1, false]} />
+              <mesh geometry={geo} scale={1.014} raycast={() => null}>
                 <meshBasicMaterial
                   color={color}
                   wireframe
@@ -133,24 +162,19 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
         return (
           <mesh
             key={i}
+            geometry={geo}
             castShadow
             receiveShadow
-            position={[0, t.y, 0]}
+            position={[0, t.bottom, 0]}
             rotation={[0, i * 0.7, 0]}
             onClick={handleClick}
           >
-            <coneGeometry args={[t.r, t.h, radial, 1, false]} />
-            <meshStandardMaterial
-              color={color}
-              roughness={0.72}
-              metalness={0.03}
-              flatShading={flat}
-            />
+            {porcelainMaterial(color)}
           </mesh>
         );
       })}
 
-      {/* Forma nube: esferas achatadas */}
+      {/* Forma nube: esferas achatadas con acabado porcelana */}
       {config.shape === 'nube' &&
         PUFFS.map((p, i) => (
           <mesh
@@ -161,11 +185,15 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
             scale={[p.r, p.r * PUFF_SY, p.r]}
             onClick={handleClick}
           >
-            <sphereGeometry args={[1, 24, 18]} />
-            <meshStandardMaterial
+            <sphereGeometry args={[1, 36, 26]} />
+            <meshPhysicalMaterial
               color={palette.foliage[i % palette.foliage.length]}
-              roughness={0.78}
+              map={foliageTex}
+              roughness={0.44}
               metalness={0.02}
+              clearcoat={0.5}
+              clearcoatRoughness={0.3}
+              envMapIntensity={0.55}
             />
           </mesh>
         ))}
@@ -174,7 +202,7 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
       {config.shape === 'voxel' && voxel.length > 0 && (
         <Instances limit={voxel.length} castShadow receiveShadow onClick={handleClick}>
           <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial roughness={0.75} metalness={0.03} />
+          <meshStandardMaterial roughness={0.5} metalness={0.04} envMapIntensity={0.4} />
           {voxel.map((v, i) => (
             <Instance key={i} position={v.pos} scale={v.s} color={v.color} />
           ))}

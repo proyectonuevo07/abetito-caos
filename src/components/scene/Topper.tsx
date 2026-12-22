@@ -7,31 +7,34 @@ import type { ShapeDef } from './shapes';
 import { GlowSprite } from './textures';
 import { getHeartGeometry, getStarGeometry } from './geometry';
 
-function StarMesh({ color, glow }: { color: string; glow: string }) {
+function StarMesh({ color, glow, neon = false }: { color: string; glow: string; neon?: boolean }) {
   const geo = useMemo(() => getStarGeometry(), []);
   return (
     <group>
-      <GlowSprite color={glow} scale={2.0} opacity={0.7} />
-      <mesh geometry={geo} castShadow>
+      <GlowSprite color={glow} scale={neon ? 2.0 : 1.15} opacity={neon ? 0.62 : 0.16} />
+      <mesh geometry={geo} scale={0.92} castShadow>
         <meshStandardMaterial
           color={color}
-          metalness={0.65}
-          roughness={0.22}
-          emissive={color}
-          emissiveIntensity={0.8}
-          toneMapped={false}
+          metalness={neon ? 0.65 : 0.42}
+          roughness={neon ? 0.2 : 0.34}
+          emissive={neon ? color : '#6b4d05'}
+          emissiveIntensity={neon ? 0.8 : 0.16}
+          envMapIntensity={0.75}
+          toneMapped={!neon}
         />
       </mesh>
-      <mesh geometry={geo} scale={1.05}>
-        <meshBasicMaterial
-          color={glow}
-          transparent
-          opacity={0.3}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
+      {neon && (
+        <mesh geometry={geo} scale={1.02}>
+          <meshBasicMaterial
+            color={glow}
+            transparent
+            opacity={0.3}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -189,18 +192,19 @@ export function Topper({ config, def, palette }: TopperProps) {
     const g = group.current;
     if (!g) return;
     const t = state.clock.elapsedTime;
-    // Balanceo suave en vez de giro completo: el copete nunca se ve de canto.
-    g.rotation.y = Math.sin(t * 1.1) * 0.55;
-    g.rotation.z = Math.sin(t * 1.4) * 0.06;
-    g.position.y = y + Math.sin(t * 1.7) * 0.045;
+    // Balanceo muy leve: el copete se ve casi siempre de frente, como en Abeto.
+    g.rotation.y = Math.sin(t * 1.0) * 0.2;
+    g.rotation.z = Math.sin(t * 1.4) * 0.035;
+    g.rotation.x = -0.03;
+    g.position.y = y + Math.sin(t * 1.7) * 0.04;
   });
 
   if (config.topper === 'ninguno') return null;
 
   return (
     <group ref={group} position={[0, y, 0]}>
-      {config.topper === 'estrella' && <StarMesh color="#ffd23f" glow="#ffe066" />}
-      {config.topper === 'estrella_neon' && <StarMesh color={pal.glow} glow={pal.glow} />}
+      {config.topper === 'estrella' && <StarMesh color="#c9a12c" glow="#f0d27a" />}
+      {config.topper === 'estrella_neon' && <StarMesh color={pal.glow} glow={pal.glow} neon />}
       {config.topper === 'corona' && <CrownMesh accent={pal.glow} />}
       {config.topper === 'corazon' && <HeartMesh glow={pal.glow} />}
       {config.topper === 'bola' && <BallMesh color={pal.glow} />}

@@ -8,21 +8,23 @@
 
 ## ✨ ¿Qué trae?
 
-- **Árbol 3D interactivo** (Three.js): arrástralo para girar, haz zoom, gíralo solito si quieres.
+- **Árbol 3D interactivo** (Three.js): arrástralo para girar, haz zoom, gíralo solito si quieres. Capas redondeadas tipo campana con acabado plástico/porcelana satinado (brillo, motitas de flocking y copete dorado), tronco corto y base circular tipo podio.
 - **Estética pastel minimalista**: fondo crema/salvia, tipografía serif (Fraunces), glass suave y animaciones ligeras; optimizado para celular.
 - **Personalización de sobra**, todo en vivo:
   - 6 formas: clásico, esbelto, nube, voxel, neón y minimal.
   - 14 paletas (incluidas menta, durazno, arcoíris y alien).
   - 7 copetes geométricos 3D (sin emojis): estrella, estrella neón, corona, corazón, esfera, punta o ninguno.
-  - Adornos que se apoyan sobre la superficie del árbol: surtido, esferas con cascabel, estrellas, copos de nieve, foquitos o ninguno, con densidad ajustable.
-  - Luces en espiral o puntos, con 7 combinaciones de color.
-  - 12 fondos (4 pasteles claros + 8 ambientados), nieve ajustable y partículas con estilo propio: luciérnagas, confeti (rectangulitos y circulitos de colores) o burbujas redondas translúcidas.
-  - Música ambiental generada con Web Audio (navideña, lofi o caos) + efectos de sonido.
+  - Adornos que se apoyan sobre la superficie del árbol: esferas con cascabel, estrellas, copos de nieve, foquitos o surtido, con densidad ajustable y una guirnalda de cuentas doradas con cascabeles.
+  - Luces en espiral o puntos, 7 combinaciones de color y 4 animaciones: fijas, parpadeo, secuencial (se prenden una por una siguiendo la espiral) o aleatorio.
+  - **Base del árbol** a elegir: nieve con escarcha, pasto con matitas, tapete con flecos, madera, hielo o liso.
+  - 12 fondos (4 pasteles claros + 8 ambientados), nieve ajustable y partículas con estilo propio: luciérnagas, confeti (rectangulitos y circulitos de colores) o burbujas redondas translúcidas, cada una con su **deslizador de densidad** para que no tapen el árbol.
+  - Música ambiental generada con Web Audio (navideña o lofi) + efectos de sonido.
   - Auto-rotación, girar sin parar y 10 presets con "🎲 Sorpréndeme".
 - **Portada simple**: solo "crea tu árbol", ejemplos de estilos en un clic (se abren directo en el editor) y "Mis árboles".
 - **"Ahora haz el tuyo"**: después de dejar un regalo aparece un botón para crear tu propio árbol con su link real y su código; el dueño también tiene acceso directo para hacer otro.
 - **Regalos con autor visible**: todos ven **quién** dejó cada regalo, pero **el mensaje es secreto** hasta la fecha de apertura (por defecto el 25 de diciembre) o hasta que el dueño lo abra con su código.
 - **6 tipos de regalo**: normal, carta 💌, musical 🎵 (con cancioncita), dorado ✨ (legendario), bomba 💣 (explota en confeti) y carbón 🪨 (para los que se portaron mal).
+- **Regalos que caen solitos**: cuando alguien deja un regalo nuevo, cae desde arriba por fuera del árbol, rebota con una ondita y un destello y se acomoda en su lugar; si llegan varios seguidos caen escalonados, y los que ya estaban se quedan quietos. Con muchos regalos se van apilando en niveles alrededor del tronco.
 - **Tiempo real de verdad**: los regalos aparecen y desaparecen en vivo para todos (Supabase Realtime) y las reacciones con emoji (🔥😂❤️😱👏🎄) flotan en pantalla para todos.
 - **Modo caos 🎲**: cada pocos segundos pasa algo raro (disco, terremoto, ventisca, gigante, enano, giro, arcoíris, alien, confeti).
 - **Panel del dueño** (con tu código secreto): editar diseño, abrir todos los regalos, ver mensajes, moderar/borrar regalos y recuperar tu árbol desde otro dispositivo.
@@ -191,7 +193,7 @@ abetito-caos/
 - **Tu código de dueño**: se guarda en `localStorage` (`ac_owner_<slug>`). Si borras datos del navegador, lo pierdes; apúntalo.
 - **Regalos ya abiertos**: al abrir un regalo se marca `opened_at`. Antes de la fecha de apertura, solo quien lo abrió ve su mensaje (y el dueño con su código); los demás ven que ya está abierto, pero el mensaje sigue guardado. Cuando llega el día de apertura, los mensajes de los regalos ya abiertos se cargan solos para todos y los demás se pueden abrir con un clic.
 - **Sonido**: el navegador no deja sonar audio hasta que haces clic; por eso la música arranca con tu primera interacción (botón 🎵 o cualquier clic).
-- **Rendimiento**: si te toca una compu modesta, baja la nieve o los adornos; el canvas limita el DPR a 1.75. El video de historia se graba con `canvas.captureStream()` + `MediaRecorder` en 720×1280 (~30 fps); si tu navegador no soporta grabación de video, la imagen 9:16 siempre está disponible.
+- **Rendimiento**: si te toca una compu modesta, baja la nieve, los adornos o la densidad de partículas; el canvas limita el DPR a 1.75. El video de historia se graba con `canvas.captureStream()` + `MediaRecorder` en 720×1280 (~30 fps); si tu navegador no soporta grabación de video, la imagen 9:16 siempre está disponible.
 - **Si Supabase no responde o hay error de red**, la app te muestra un toast con el motivo (código incorrecto, regalos bloqueados, demasiados regalos seguidos, etc.).
 
 ---

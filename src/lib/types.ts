@@ -27,7 +27,9 @@ export type TopperId =
 
 export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'copos' | 'luces' | 'ninguno';
 export type LightStyleId = 'ninguna' | 'espiral' | 'puntos';
+export type LightModeId = 'fijo' | 'parpadeo' | 'secuencial' | 'aleatorio';
 export type LightColorId = 'calidas' | 'frias' | 'rgb' | 'rojas' | 'verdes' | 'moradas' | 'doradas';
+export type BaseId = 'nieve' | 'pasto' | 'tapete' | 'madera' | 'hielo' | 'ninguna';
 export type BgId =
   | 'pastel'
   | 'menta'
@@ -42,10 +44,10 @@ export type BgId =
   | 'discoteca'
   | 'infierno';
 export type ParticleId = 'ninguna' | 'estrellas' | 'confeti' | 'burbujas';
-export type MusicId = 'ninguna' | 'navidad' | 'lofi' | 'caos';
+export type MusicId = 'ninguna' | 'navidad' | 'lofi';
 
 export type GiftTypeId = 'normal' | 'carta' | 'musica' | 'dorado' | 'bomba' | 'carbon';
-export type SongId = 'navidad' | 'lofi' | 'caos';
+export type SongId = 'navidad' | 'lofi';
 
 export type CaosEffectId =
   | 'disco'
@@ -66,9 +68,12 @@ export interface TreeConfig {
   ornaments: OrnamentId;
   ornamentDensity: number; // 0..100
   lightStyle: LightStyleId;
+  lightMode: LightModeId;
   lightColor: LightColorId;
   snow: number; // 0..100
   particles: ParticleId;
+  particleDensity: number; // 0..100
+  base: BaseId;
   background: BgId;
   music: MusicId;
   autoRotate: boolean;

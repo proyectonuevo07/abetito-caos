@@ -1263,6 +1263,11 @@ button {
   padding-inline: 6px;
 }
 
+.seg-4 .seg-btn {
+  flex: 1 1 calc(50% - 4px);
+  padding-inline: 6px;
+}
+
 .field-range {
   margin-top: 14px;
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { GiftRecord } from '../../lib/types';
 import { ribbonHex, wrapHex } from '../../lib/presets';
 import { hashStr, mulberry32 } from '../../lib/random';
-import { GlowSprite } from './textures';
+import { GlowSprite, getGlowTexture } from './textures';
 import { getStarGeometry } from './geometry';
 
 interface Ring {
@@ -146,20 +146,34 @@ function MusicNotes({ u, y }: { u: number; y: number }) {
 
 /* ------------------------------- caja 3D -------------------------------- */
 
+/** Caída de un regalo nuevo: segundos que tarda en tocar el suelo y en rebotar. */
+const FALL_S = 0.62;
+const BOUNCE_S = 0.46;
+const FALL_HEIGHT = 6.6;
+const FX_S = 0.62;
+
 interface GiftBoxProps {
   gift: GiftRecord;
   slot: Slot;
   highlighted: boolean;
+  /** Instante (performance.now()) en que cae; ausente = ya estaba puesto. */
+  dropAt?: number;
   onSelect: (g: GiftRecord) => void;
   onHover: (id: string | null) => void;
 }
 
-function GiftBox({ gift, slot, highlighted, onSelect, onHover }: GiftBoxProps) {
+function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBoxProps) {
   const group = useRef<THREE.Group>(null);
   const born = useRef(performance.now());
+  const landFx = useRef<THREE.Group>(null);
+  const ringMesh = useRef<THREE.Mesh>(null);
+  const ringMat = useRef<THREE.MeshBasicMaterial>(null);
+  const flashSprite = useRef<THREE.Sprite>(null);
+  const flashMat = useRef<THREE.SpriteMaterial>(null);
   const starGeo = useMemo(() => getStarGeometry(), []);
   const target = useMemo(() => new THREE.Vector3(slot.x, slot.y, slot.z), [slot.x, slot.y, slot.z]);
   const targetRot = useMemo(() => slot.rotY, [slot.rotY]);
+  const hasDrop = typeof dropAt === 'number' && Number.isFinite(dropAt) && dropAt > 0;
   const u = slot.base;
   const h = u * 0.78;
 
@@ -188,16 +202,88 @@ function GiftBox({ gift, slot, highlighted, onSelect, onHover }: GiftBoxProps) {
   useFrame((state, dt) => {
     const g = group.current;
     if (!g) return;
-    const d = Math.min(dt, 0.05);
     const now = performance.now();
+    const t = state.clock.elapsedTime;
+    const bob = highlighted ? Math.sin(t * 6) * 0.02 + 0.05 : 0;
+    const hl = highlighted ? 1.09 : 1;
+    const fx = landFx.current;
+
+    if (hasDrop) {
+      const dropT = (now - (dropAt as number)) / 1000;
+      if (dropT < 0) {
+        // Todavía no le toca caer (turno escalonado): espera escondido arriba.
+        g.visible = false;
+        if (fx) fx.visible = false;
+        return;
+      }
+      g.visible = true;
+      if (dropT < FALL_S) {
+        // Caída con gravedad: acelera, gira y se estira un poquito.
+        const p = dropT / FALL_S;
+        const fall = p * p;
+        const len = Math.hypot(target.x, target.z) || 1;
+        // Cae por fuera de la copa y se acomoda hacia adentro al aterrizar,
+        // así no atraviesa las capas del arbolito.
+        const off = (1.5 + len * 0.25) * Math.pow(1 - p, 0.55);
+        g.position.set(
+          target.x + (target.x / len) * off,
+          target.y + FALL_HEIGHT * (1 - fall),
+          target.z + (target.z / len) * off,
+        );
+        g.rotation.set(
+          Math.sin(p * Math.PI * 2) * 0.16 * (1 - p),
+          targetRot - (1 - p) * 2.6,
+          Math.cos(p * Math.PI * 2) * 0.13 * (1 - p),
+        );
+        const stretch = 1 + 0.09 * Math.sin(p * Math.PI);
+        g.scale.setScalar(1);
+        g.scale.set(hl / Math.sqrt(stretch), hl * stretch, hl / Math.sqrt(stretch));
+        if (fx) fx.visible = false;
+        return;
+      }
+
+      const since = dropT - FALL_S;
+      // Rebote cortito y aplastado elástico al aterrizar.
+      let yOff = 0;
+      if (since < BOUNCE_S) {
+        const b = since / BOUNCE_S;
+        yOff = Math.abs(Math.sin(b * Math.PI * 2)) * 0.26 * Math.pow(1 - b, 1.5);
+      }
+      const squash = Math.exp(-since * 9.5) * Math.cos(since * 25);
+      g.position.set(target.x, target.y + yOff + bob * Math.min(1, since / 0.4), target.z);
+      g.rotation.set(0, targetRot, 0);
+      g.scale.set((1 + 0.12 * squash) * hl, (1 - 0.22 * squash) * hl, (1 + 0.12 * squash) * hl);
+
+      if (fx) {
+        const f = since / FX_S;
+        if (f < 1) {
+          fx.visible = true;
+          fx.position.y = 0.022 - yOff;
+          // En los regalos apilados la ondita va en su nivel; el destello se ve igual.
+          if (ringMesh.current) ringMesh.current.visible = target.y < 0.05;
+          const ringScale = u * (0.75 + f * 2.7);
+          if (ringMesh.current) ringMesh.current.scale.set(ringScale, ringScale, 1);
+          if (ringMat.current) ringMat.current.opacity = (1 - f) * (1 - f) * 0.85;
+          const fs = u * (1.2 + f * 2.4);
+          if (flashSprite.current) flashSprite.current.scale.set(fs, fs, 1);
+          if (flashMat.current) flashMat.current.opacity = (1 - f) * 0.75;
+        } else {
+          fx.visible = false;
+        }
+      }
+      return;
+    }
+
+    // Regalos que ya estaban: aparecen con un popping suave y se acomodan.
+    const d = Math.min(dt, 0.05);
     const appear = easeOutBack((now - born.current) / 620);
     const k = 1 - Math.exp(-9 * d);
     g.position.lerp(target, k);
     g.rotation.y += (targetRot - g.rotation.y) * k;
-    const bob = highlighted ? Math.sin(state.clock.elapsedTime * 6) * 0.02 + 0.05 : 0;
+    g.rotation.x = THREE.MathUtils.damp(g.rotation.x, 0, 8, d);
+    g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 8, d);
     g.position.y += (target.y + bob - g.position.y) * k;
-    const s = appear * (highlighted ? 1.09 : 1);
-    g.scale.setScalar(s);
+    g.scale.setScalar(Math.max(0.0001, appear * hl));
   });
 
   const handleOver = (e: ThreeEvent<PointerEvent>) => {
@@ -358,6 +444,37 @@ function GiftBox({ gift, slot, highlighted, onSelect, onHover }: GiftBoxProps) {
       {highlighted && (
         <GlowSprite color="#7dd3fc" scale={u * 3} position={[0, u * 0.6, 0]} opacity={0.45} />
       )}
+
+      {/* Ondita y destello al aterrizar (solo regalos que caen) */}
+      {hasDrop && (
+        <group ref={landFx} visible={false}>
+          <mesh ref={ringMesh} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.72, 1, 40]} />
+            <meshBasicMaterial
+              ref={ringMat}
+              color="#ffe6a8"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <sprite ref={flashSprite} position={[0, 0.38, 0]}>
+            <spriteMaterial
+              ref={flashMat}
+              map={getGlowTexture()}
+              color="#fff0c2"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </sprite>
+        </group>
+      )}
     </group>
   );
 }
@@ -369,9 +486,11 @@ interface GiftsPileProps {
   hoveredId: string | null;
   onGiftHover?: (id: string | null) => void;
   onGiftClick?: (g: GiftRecord) => void;
+  /** Instantes de caída por id de regalo (solo los recién llegados). */
+  dropAt?: Record<string, number>;
 }
 
-export function GiftsPile({ gifts, hoveredId, onGiftHover, onGiftClick }: GiftsPileProps) {
+export function GiftsPile({ gifts, hoveredId, onGiftHover, onGiftClick, dropAt }: GiftsPileProps) {
   const shown = gifts.slice(0, MAX_VISIBLE_GIFTS);
 
   useEffect(() => {
@@ -392,6 +511,7 @@ export function GiftsPile({ gifts, hoveredId, onGiftHover, onGiftClick }: GiftsP
             gift={g}
             slot={slot}
             highlighted={hoveredId === g.id}
+            dropAt={dropAt?.[g.id]}
             onSelect={(gift) => onGiftClick?.(gift)}
             onHover={(id) => onGiftHover?.(id)}
           />

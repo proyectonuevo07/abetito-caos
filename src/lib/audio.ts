@@ -301,25 +301,7 @@ function buildTrack(id: MusicId, ctx: AudioContext, dest: AudioNode): TrackDef |
     return tb.build();
   }
 
-  // caos: chiptune bouncy y tontorrón
-  const tb = new TrackBuilder(168, 8, s);
-  const bassLine = [36, 48, 36, 43, 36, 39, 36, 43, 36, 48, 36, 43, 41, 44, 43, 47];
-  for (let i = 0; i < 16; i++) {
-    const m = bassLine[i];
-    tb.put(i * 0.5, (t) => s.tone(t, m, 0.2, 0.1, 'square', 900));
-  }
-  const lead = [72, 76, 79, 84, 83, 79, 76, 79, 72, 75, 78, 82, 81, 78, 75, 74];
-  for (let i = 0; i < 16; i++) {
-    const m = lead[i];
-    tb.put(i * 0.5, (t) => s.tone(t, m, 0.16, 0.055, 'square', 3200));
-  }
-  for (let beat = 0; beat < 8; beat++) {
-    tb.put(beat, (t) => s.kick(t, beat % 2 === 0 ? 0.26 : 0.16));
-    if (beat % 2 === 1) tb.put(beat, (t) => s.noise(t, 0.06, 0.07, 'bandpass', 2200, 0.8));
-  }
-  tb.put(3.5, (t) => s.boing(t, 170, 0.2));
-  tb.put(7.5, (t) => s.boing(t, 230, 0.2));
-  return tb.build();
+  return null;
 }
 
 interface Sequence {
@@ -470,8 +452,8 @@ class AudioEngine {
     const g = ctx.createGain();
     g.gain.value = 0.9;
     g.connect(this.musicBus);
-    const maxTicks = song === 'lofi' ? 16 : song === 'caos' ? 32 : 32;
-    const bpm = song === 'lofi' ? 76 : song === 'caos' ? 168 : 132;
+    const maxTicks = song === 'lofi' ? 16 : 32;
+    const bpm = song === 'lofi' ? 76 : 132;
     const seq = startSequence(ctx, g, song, { loop: false, maxTicks });
     const tailMs = ((maxTicks * 60) / bpm / 2 + 2.2) * 1000;
     window.setTimeout(() => {

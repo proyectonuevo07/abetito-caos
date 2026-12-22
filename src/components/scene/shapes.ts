@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { ShapeId } from '../../lib/types';
 
 export interface TierDef {
@@ -28,10 +29,10 @@ const TIER_SPECS: Partial<
     { count: number; bottom: number; spacing: number; height: number; radius: number; shrink: number }
   >
 > = {
-  clasico: { count: 5, bottom: 0.82, spacing: 0.74, height: 1.55, radius: 1.8, shrink: 0.17 },
-  esbelto: { count: 8, bottom: 0.95, spacing: 0.46, height: 1.28, radius: 1.38, shrink: 0.115 },
-  neon: { count: 5, bottom: 0.86, spacing: 0.72, height: 1.52, radius: 1.72, shrink: 0.17 },
-  minimal: { count: 1, bottom: 0.55, spacing: 0, height: 4.8, radius: 1.72, shrink: 0 },
+  clasico: { count: 5, bottom: 0.6, spacing: 0.7, height: 1.5, radius: 1.86, shrink: 0.165 },
+  esbelto: { count: 8, bottom: 0.62, spacing: 0.44, height: 1.2, radius: 1.48, shrink: 0.105 },
+  neon: { count: 5, bottom: 0.62, spacing: 0.7, height: 1.5, radius: 1.8, shrink: 0.165 },
+  minimal: { count: 1, bottom: 0.34, spacing: 0, height: 4.6, radius: 1.82, shrink: 0 },
 };
 
 export function getTiers(shape: ShapeId): TierDef[] {
@@ -44,6 +45,45 @@ export function getTiers(shape: ShapeId): TierDef[] {
     out.push({ bottom, top: bottom + spec.height, h: spec.height, y: bottom + spec.height / 2, r });
   }
   return out;
+}
+
+/**
+ * Perfil de una capa (campana redondeada tipo Abeto): s = 0 en el borde inferior,
+ * s = 1 en la punta. La curva es ligeramente convexa para que la falda se vea
+ * "gordita" y con labio redondeado, como cerámica/plástico.
+ */
+export function tierProfile(s: number): number {
+  const x = Math.min(1, Math.max(0, s));
+  return Math.pow(1 - x, 0.82);
+}
+
+const tierGeoCache = new Map<string, THREE.LatheGeometry>();
+
+/** Geometría de revolución de una capa con labio redondeado y base hueca. */
+export function getTierGeometry(r: number, h: number, radial = 48): THREE.LatheGeometry {
+  const key = `${r.toFixed(3)}|${h.toFixed(3)}|${radial}`;
+  const hit = tierGeoCache.get(key);
+  if (hit) return hit;
+
+  const pts: THREE.Vector2[] = [];
+  // parte de abajo (hueca) hacia el labio
+  pts.push(new THREE.Vector2(0, -0.022 * h));
+  pts.push(new THREE.Vector2(0.3 * r, -0.012 * h));
+  pts.push(new THREE.Vector2(0.64 * r, 0.0));
+  pts.push(new THREE.Vector2(0.86 * r, 0.016 * h));
+  pts.push(new THREE.Vector2(0.962 * r, 0.048 * h));
+  pts.push(new THREE.Vector2(0.996 * r, 0.086 * h));
+  // falda convexa hasta la punta
+  const steps = 13;
+  for (let i = 0; i <= steps; i++) {
+    const s = 0.1 + (i / steps) * 0.9;
+    const rr = tierProfile(s) * r;
+    pts.push(new THREE.Vector2(Math.max(0, rr), s * h));
+  }
+  const geo = new THREE.LatheGeometry(pts, radial);
+  geo.computeVertexNormals();
+  tierGeoCache.set(key, geo);
+  return geo;
 }
 
 export const PUFFS: PuffDef[] = [
@@ -114,7 +154,7 @@ export function getShapeDef(shape: ShapeId): ShapeDef {
         let r = 0;
         for (const t of tiers) {
           if (y >= t.bottom && y <= t.top) {
-            r = Math.max(r, t.r * (1 - (y - t.bottom) / t.h));
+            r = Math.max(r, t.r * tierProfile((y - t.bottom) / t.h));
           }
         }
         return r;
