@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { Modal } from '../components/Modal';
@@ -99,7 +99,7 @@ export function Create() {
   const presetParam = params.get('preset');
   const initialPreset = !editSlug ? PRESETS.find((p) => p.id === presetParam) : undefined;
 
-  const [title, setTitle] = useState('Mi Ã¡rbol');
+  const [title, setTitle] = useState('Mi árbol');
   const [message, setMessage] = useState('');
   const [config, setConfig] = useState<TreeConfig>(() => (initialPreset ? { ...initialPreset.config } : { ...DEFAULT_CONFIG }));
   const [loading, setLoading] = useState(!!editSlug);
@@ -112,12 +112,12 @@ export function Create() {
 
   const update = (patch: Partial<TreeConfig>) => setConfig((c) => ({ ...c, ...patch }));
 
-  /* -------- cargar Ã¡rbol existente (modo ediciÃ³n) -------- */
+  /* -------- cargar árbol existente (modo edición) -------- */
   useEffect(() => {
     if (!editSlug) return;
     const code = getOwnerCode(editSlug);
     if (!code) {
-      toast('No tienes el cÃ³digo de dueÃ±o de este Ã¡rbol en este navegador ðŸ™ˆ');
+      toast('No tienes el código de dueño de este árbol en este navegador 🙈');
       navigate('/');
       return;
     }
@@ -127,7 +127,7 @@ export function Create() {
       .then((tree) => {
         if (!alive) return;
         if (!tree) {
-          toast('No encontramos ese Ã¡rbol');
+          toast('No encontramos ese árbol');
           navigate('/');
           return;
         }
@@ -148,7 +148,7 @@ export function Create() {
     };
   }, [editSlug, navigate]);
 
-  /* -------- detener mÃºsica de prueba al salir -------- */
+  /* -------- detener música de prueba al salir -------- */
   useEffect(() => {
     return () => {
       audio.setAmbient(null);
@@ -180,7 +180,7 @@ export function Create() {
       audio.setAmbient(track);
       setPreviewing(track);
     }
-    toast('ðŸŽ² Â¡Sorpresa! A ver quÃ© saliÃ³â€¦');
+    toast('🎲 ¡Sorpresa! A ver qué salió…');
   };
 
   const togglePreview = () => {
@@ -199,7 +199,7 @@ export function Create() {
   const handleSubmit = async () => {
     if (busy || loading || result) return;
     setBusy(true);
-    const cleanTitle = (title.trim() || 'Mi Ã¡rbol').slice(0, 40);
+    const cleanTitle = (title.trim() || 'Mi árbol').slice(0, 40);
     const input: TreeInput = {
       title: cleanTitle,
       message: message.trim().slice(0, 200),
@@ -211,7 +211,7 @@ export function Create() {
         await backend.updateTree(editSlug, editCode, input);
         audio.unlock();
         audio.play('success');
-        toast('âœ… Cambios guardados');
+        toast('✅ Cambios guardados');
         navigate(`/t/${editSlug}`);
       } else {
         const res = await backend.createTree(input);
@@ -238,8 +238,8 @@ export function Create() {
           <Brand />
         </header>
         <div className="center-state">
-          <div className="loader">ðŸŽ„</div>
-          <p>Cargando tu arbolitoâ€¦</p>
+          <div className="loader">🎄</div>
+          <p>Cargando tu arbolito…</p>
         </div>
       </div>
     );
@@ -247,7 +247,7 @@ export function Create() {
 
   const link = result ? shareLink(result.slug) : '';
   const waText = result
-    ? `ðŸŽ„ Â¡Mira mi arbolito "${title.trim() || 'Mi Ã¡rbol'}" y dÃ©jame un regalo! ðŸ‘‰ ${link}`
+    ? `🎄 ¡Mira mi arbolito "${title.trim() || 'Mi árbol'}" y déjame un regalo! 👉 ${link}`
     : '';
 
   return (
@@ -257,12 +257,12 @@ export function Create() {
         <div className="topbar-right">
           {backendMode === 'local' && (
             <span className="pill pill-warn" title="Los datos solo viven en este navegador. Configura Supabase para compartir.">
-              ðŸŸ¡ Modo demo local
+              🟡 Modo demo local
             </span>
           )}
-          {editing && <span className="pill pill-edit">âœï¸ Editando tu Ã¡rbol</span>}
+          {editing && <span className="pill pill-edit">✏️ Editando tu árbol</span>}
           <Link to={editing && editSlug ? `/t/${editSlug}` : '/'} className="btn btn-ghost btn-sm">
-            â† Volver
+            ← Volver
           </Link>
         </div>
       </header>
@@ -280,18 +280,18 @@ export function Create() {
                 audio.play('pop');
               }}
             />
-            <div className="stage-badge glass-pill">ðŸ‘† ArrÃ¡stralo para girarlo</div>
+            <div className="stage-badge glass-pill">👆 Arrástralo para girarlo</div>
           </div>
           <div className="editor-tip glass">
-            ðŸ’¡ <b>Tip:</b> empieza con un preset o â€œSorprÃ©ndemeâ€ y luego cambia solo lo que quieras. Cada cambio se ve al instante aquÃ­ al lado.
+            💡 <b>Tip:</b> empieza con un preset o “Sorpréndeme” y luego cambia solo lo que quieras. Cada cambio se ve al instante aquí al lado.
           </div>
         </section>
 
         <section className="editor-panel glass">
-          <Section emoji="ðŸ“" title="Lo bÃ¡sico">
+          <Section emoji="📝" title="Lo básico">
             <div className="field">
               <label className="field-label" htmlFor="tree-title">
-                Nombre de tu Ã¡rbol
+                Tu nombre
               </label>
               <input
                 id="tree-title"
@@ -299,7 +299,7 @@ export function Create() {
                 maxLength={32}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ej. El Ã¡rbol de Mine"
+                placeholder="Ej. Mine"
               />
             </div>
             <div className="field">
@@ -312,13 +312,13 @@ export function Create() {
                 maxLength={140}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Ej. Â¡Dejen sus regalitos! ðŸŽ"
+                placeholder="Ej. ¡Dejen sus regalitos! 🎁"
               />
             </div>
-            <p className="hint">Los regalos se abren el {formatDateLong(nextChristmas().toISOString())}. ðŸŽ„</p>
+            <p className="hint">Los regalos se abren el {formatDateLong(nextChristmas().toISOString())}. 🎁</p>
           </Section>
 
-          <Section emoji="âš¡" title="Presets" right={<button type="button" className="btn btn-random btn-sm" onClick={randomize}>ðŸŽ² SorprÃ©ndeme</button>}>
+          <Section emoji="⚡" title="Presets" right={<button type="button" className="btn btn-random btn-sm" onClick={randomize}>🎲 Sorpréndeme</button>}>
             <div className="chips">
               {PRESETS.map((p) => (
                 <button key={p.id} type="button" className="chip" onClick={() => applyPreset(p)}>
@@ -328,7 +328,7 @@ export function Create() {
             </div>
           </Section>
 
-          <Section emoji="ðŸŒ²" title="Forma del Ã¡rbol">
+          <Section emoji="🌲" title="Forma del árbol">
             <div className="opt-grid opt-grid-3">
               {SHAPES.map((s) => (
                 <button
@@ -346,7 +346,7 @@ export function Create() {
             </div>
           </Section>
 
-          <Section emoji="ðŸŽ¨" title="Paleta de colores">
+          <Section emoji="🎨" title="Paleta de colores">
             <div className="palette-grid">
               {paletteKeys.map((id) => {
                 const p = PALETTES[id];
@@ -372,7 +372,7 @@ export function Create() {
             </div>
           </Section>
 
-          <Section emoji="ðŸ‘‘" title="Copete (lo de arriba)">
+          <Section emoji="👑" title="Copete (lo de arriba)">
             <div className="chips">
               {TOPPERS.map((t) => (
                 <button
@@ -387,7 +387,7 @@ export function Create() {
             </div>
           </Section>
 
-          <Section emoji="ðŸ”®" title="Adornos">
+          <Section emoji="🔮" title="Adornos">
             <div className="seg seg-wrap">
               {ORNAMENT_OPTIONS.map((o) => (
                 <button
@@ -401,7 +401,7 @@ export function Create() {
               ))}
             </div>
             <div className="field field-range">
-              <span className="field-label">Â¿CuÃ¡ntos adornos?</span>
+              <span className="field-label">¿Cuántos adornos?</span>
               <Range
                 value={config.ornamentDensity}
                 onChange={(v) => update({ ornamentDensity: v })}
@@ -409,7 +409,7 @@ export function Create() {
               />
             </div>
             <div className="field">
-              <span className="field-label">Acabado (Ã¡rbol, adornos y regalos)</span>
+              <span className="field-label">Acabado (árbol, adornos y regalos)</span>
               <div className="chips">
                 {ORNAMENT_FINISHES.map((f) => (
                   <button
@@ -423,11 +423,11 @@ export function Create() {
                   </button>
                 ))}
               </div>
-              <p className="hint">{ORNAMENT_FINISHES.find((f) => f.id === config.ornamentFinish)?.hint}. Aplica al Ã¡rbol y tambiÃ©n a los regalos.</p>
+              <p className="hint">{ORNAMENT_FINISHES.find((f) => f.id === config.ornamentFinish)?.hint}. Aplica al árbol y también a los regalos.</p>
             </div>
           </Section>
 
-          <Section emoji="ðŸ’¡" title="Luces">
+          <Section emoji="💡" title="Luces">
             <div className="seg seg-3">
               {LIGHT_STYLES.map((l) => (
                 <button
@@ -443,7 +443,7 @@ export function Create() {
             {config.lightStyle !== 'ninguna' && (
               <>
                 <div className="field">
-                  <span className="field-label">AnimaciÃ³n de las luces</span>
+                  <span className="field-label">Animación de las luces</span>
                   <div className="seg seg-4 seg-wrap">
                     {LIGHT_MODES.map((m) => (
                       <button
@@ -486,7 +486,7 @@ export function Create() {
             )}
           </Section>
 
-          <Section emoji="ðŸŒ¿" title="Base del Ã¡rbol">
+          <Section emoji="🌿" title="Base del árbol">
             <div className="chips">
               {BASES.map((b) => (
                 <button
@@ -502,11 +502,11 @@ export function Create() {
             </div>
             <p className="hint">
               {BASES.find((b) => b.id === config.base)?.hint}. Es el tapete circular donde se apoya tu
-              Ã¡rbol y quedan los regalos.
+              árbol y quedan los regalos.
             </p>
           </Section>
 
-          <Section emoji="ðŸŒŒ" title="Ambiente y fondo">
+          <Section emoji="🌌" title="Ambiente y fondo">
             <div className="bg-grid">
               {bgKeys.map((id) => {
                 const b = BACKGROUNDS[id];
@@ -528,12 +528,12 @@ export function Create() {
             </div>
 
             <div className="field field-range">
-              <span className="field-label">â„ï¸ Nieve</span>
+              <span className="field-label">❄️ Nieve</span>
               <Range value={config.snow} onChange={(v) => update({ snow: v })} />
             </div>
 
             <div className="field">
-              <span className="field-label">PartÃ­culas extra</span>
+              <span className="field-label">Partículas extra</span>
               <div className="chips">
                 {PARTICLES.map((p) => (
                   <button
@@ -549,17 +549,17 @@ export function Create() {
             </div>
 
             <div className="field field-range">
-              <span className="field-label">âœ¨ Densidad de partÃ­culas</span>
+              <span className="field-label">✨ Densidad de partículas</span>
               <Range
                 value={config.particleDensity}
                 onChange={(v) => update({ particleDensity: v })}
                 disabled={config.particles === 'ninguna'}
               />
-              <p className="hint">BÃ¡jala para que las partÃ­culas no tapen tu arbolito.</p>
+              <p className="hint">Bájala para que las partículas no tapen tu arbolito.</p>
             </div>
           </Section>
 
-          <Section emoji="ðŸŽµ" title="MÃºsica">
+          <Section emoji="🎵" title="Música">
             <div className="music-list">
               {MUSIC_OPTIONS.map((m) => (
                 <button
@@ -582,18 +582,18 @@ export function Create() {
             <div className="music-actions">
               {config.music !== 'ninguna' && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={togglePreview}>
-                  {previewing === config.music ? 'â¹ Detener prueba' : 'â–¶ï¸ Probar mÃºsica'}
+                  {previewing === config.music ? '⏹ Detener prueba' : '▶️ Probar música'}
                 </button>
               )}
-              <span className="hint">Sonidos generados en vivo (sin derechos de autor). En el Ã¡rbol, cada quien decide si prende la mÃºsica.</span>
+              <span className="hint">Sonidos generados en vivo (sin derechos de autor). En el árbol, cada quien decide si prende la música.</span>
             </div>
           </Section>
 
-          <Section emoji="ðŸ”„" title="Extra">
+          <Section emoji="🔄" title="Extra">
             <label className="switch-row">
               <span>
                 <b>Girar solito</b>
-                <span className="hint">El Ã¡rbol gira despacito cuando nadie lo estÃ¡ moviendo.</span>
+                <span className="hint">El árbol gira despacito cuando nadie lo está moviendo.</span>
               </span>
               <span className="switch">
                 <input
@@ -609,17 +609,17 @@ export function Create() {
           <div className="editor-cta glass-strong">
             {result ? (
               <>
-                <div className="cta-done">âœ… Â¡Creado! Tu Ã¡rbol ya estÃ¡ listo para recibir regalos.</div>
+                <div className="cta-done">✅ ¡Creado! Tu árbol ya está listo para recibir regalos.</div>
                 <div className="cta-row">
                   <button
                     type="button"
                     className="btn btn-secondary"
                     onClick={() => setResultOpen(true)}
                   >
-                    ðŸ”— Ver link y cÃ³digo
+                    🔗 Ver link y código
                   </button>
                   <button type="button" className="btn btn-primary" onClick={() => navigate(`/t/${result.slug}`)}>
-                    Ir a mi Ã¡rbol â†’
+                    Ir a mi árbol →
                   </button>
                 </div>
               </>
@@ -631,12 +631,12 @@ export function Create() {
                   onClick={handleSubmit}
                   disabled={busy}
                 >
-                  {busy ? 'Un momentoâ€¦' : editing ? 'ðŸ’¾ Guardar cambios' : 'âœ¨ Crear mi Ã¡rbol'}
+                  {busy ? 'Un momento…' : editing ? '💾 Guardar cambios' : '✨ Crear mi árbol'}
                 </button>
                 <p className="cta-note">
                   {editing
                     ? 'Los cambios se ven al instante para todos.'
-                    : 'Gratis y sin registro Â· te damos tu link y tu cÃ³digo secreto'}
+                    : 'Gratis y sin registro · te damos tu link y tu código secreto'}
                 </p>
               </>
             )}
@@ -647,15 +647,15 @@ export function Create() {
       <Modal open={!!result && resultOpen} onClose={() => setResultOpen(false)} className="result-modal">
         {result && (
           <div className="result">
-            <div className="result-emoji">ðŸŽ‰</div>
-            <h3>Â¡Tu Ã¡rbol estÃ¡ listo!</h3>
+            <div className="result-emoji">🎉</div>
+            <h3>¡Tu árbol está listo!</h3>
             <p className="panel-sub">
-              Comparte tu link con tus amigos para que le dejen regalos. Guarda tu cÃ³digo de dueÃ±o: con Ã©l
-              puedes editar el diseÃ±o, abrir regalos antes y moderar.
+              Comparte tu link con tus amigos para que le dejen regalos. Guarda tu código de dueño: con él
+              puedes editar el diseño, abrir regalos antes y moderar.
             </p>
 
             <div className="result-block">
-              <span className="field-label">ðŸ”— Link para compartir</span>
+              <span className="field-label">🔗 Link para compartir</span>
               <div className="copy-row">
                 <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
                 <button
@@ -663,7 +663,7 @@ export function Create() {
                   className="btn btn-secondary"
                   onClick={async () => {
                     const ok = await copyText(link);
-                    toast(ok ? 'ðŸ“‹ Link copiado' : 'No se pudo copiar, cÃ³pialo a mano ðŸ™ˆ');
+                    toast(ok ? '📋 Link copiado' : 'No se pudo copiar, cópialo a mano 🙈');
                   }}
                 >
                   Copiar
@@ -672,7 +672,7 @@ export function Create() {
             </div>
 
             <div className="result-block">
-              <span className="field-label">ðŸ”‘ Tu cÃ³digo de dueÃ±o (Â¡no lo compartas!)</span>
+              <span className="field-label">🔑 Tu código de dueño (¡no lo compartas!)</span>
               <div className="copy-row">
                 <div className="code-display">{result.code}</div>
                 <button
@@ -680,13 +680,13 @@ export function Create() {
                   className="btn btn-secondary"
                   onClick={async () => {
                     const ok = await copyText(result.code);
-                    toast(ok ? 'ðŸ”‘ CÃ³digo copiado' : 'No se pudo copiar, apÃºntalo a mano ðŸ™ˆ');
+                    toast(ok ? '🔑 Código copiado' : 'No se pudo copiar, apúntalo a mano 🙈');
                   }}
                 >
                   Copiar
                 </button>
               </div>
-              <p className="hint">TambiÃ©n lo guardamos en este navegador. Si cambias de dispositivo, entra con â€œAbrir con mi cÃ³digoâ€.</p>
+              <p className="hint">También lo guardamos en este navegador. Si cambias de dispositivo, entra con “Abrir con mi código”.</p>
             </div>
 
             <div className="result-actions">
@@ -696,17 +696,17 @@ export function Create() {
                 target="_blank"
                 rel="noreferrer"
               >
-                ðŸ’¬ Compartir por WhatsApp
+                💬 Compartir por WhatsApp
               </a>
               <button
                 type="button"
                 className="btn btn-primary btn-big"
                 onClick={() => navigate(`/t/${result.slug}`)}
               >
-                Ir a mi Ã¡rbol â†’
+                Ir a mi árbol →
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setResultOpen(false)}>
-                Seguir aquÃ­ un momento
+                Seguir aquí un momento
               </button>
             </div>
           </div>
@@ -715,4 +715,3 @@ export function Create() {
     </div>
   );
 }
-

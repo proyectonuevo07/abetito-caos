@@ -347,7 +347,7 @@ export function TreeView() {
   useEffect(() => {
     if (!tree && !treeId) return;
     if (!tree) return;
-    if (nowTick < openAtMs) return;
+    if (!(isOwner || nowTick >= openAtMs)) return;
     const pending = gifts.filter((g) => g.opened_at && messages[g.id] === undefined);
     if (pending.length === 0) return;
     let cancelled = false;
@@ -1151,7 +1151,7 @@ export function TreeView() {
                   ? '¡Ya se pueden abrir! Toca cualquiera para leer su mensaje.'
                   : isOwner
                     ? 'Los nombres los ve todo el mundo. Los mensajes se revelan el 25 de diciembre.'
-                    : `Los nombres los ve todo el mundo. Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
+                    : `Los nombres los ve todo el mundo ✨ Los mensajes se revelan el ${formatDateLong(tree.open_at)}.`}
             </p>
             {gifts.length > MAX_VISIBLE_GIFTS && (
               <p className="hint">
