@@ -21,15 +21,19 @@ export type TopperId =
   | 'estrella_neon'
   | 'corona'
   | 'corazon'
+  | 'luna'
+  | 'copo'
+  | 'lazo'
   | 'bola'
   | 'punta'
   | 'ninguno';
 
-export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'copos' | 'luces' | 'ninguno';
+export type OrnamentId = 'mix' | 'bolas' | 'estrellas' | 'copos' | 'ninguno';
+export type OrnamentFinishId = 'mate' | 'brillante' | 'metalico' | 'ceramica';
 export type LightStyleId = 'ninguna' | 'espiral' | 'puntos';
 export type LightModeId = 'fijo' | 'parpadeo' | 'secuencial' | 'aleatorio';
 export type LightColorId = 'calidas' | 'frias' | 'rgb' | 'rojas' | 'verdes' | 'moradas' | 'doradas';
-export type BaseId = 'nieve' | 'pasto' | 'tapete' | 'madera' | 'hielo' | 'ninguna';
+export type BaseId = 'nieve' | 'pasto' | 'tapete' | 'madera' | 'hielo' | 'arena' | 'terrazo' | 'galaxia' | 'ninguna';
 export type BgId =
   | 'pastel'
   | 'menta'
@@ -66,6 +70,7 @@ export interface TreeConfig {
   palette: PaletteId;
   topper: TopperId;
   ornaments: OrnamentId;
+  ornamentFinish: OrnamentFinishId;
   ornamentDensity: number; // 0..100
   lightStyle: LightStyleId;
   lightMode: LightModeId;

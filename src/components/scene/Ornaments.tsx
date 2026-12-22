@@ -1,10 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { Instance, Instances } from '@react-three/drei';
 import * as THREE from 'three';
-import type { TreeConfig } from '../../lib/types';
+import type { OrnamentFinishId, TreeConfig } from '../../lib/types';
 import { BACKGROUNDS, PALETTES } from '../../lib/presets';
 import type { ShapeDef } from './shapes';
-import { GlowSprite } from './textures';
 import { getStarGeometry } from './geometry';
 import { isMobileViewport } from '../../lib/perf';
 import { hashStr, lerp, mulberry32 } from '../../lib/random';
@@ -32,11 +31,23 @@ type Orn =
       size: number;
       yaw: number;
       tilt: number;
-    }
-  | { kind: 'luz'; pos: [number, number, number]; color: string };
+    };
 
 /** Ángulo de giro para que una pieza plana (normal +Z) mire hacia afuera del árbol. */
 const outwardYaw = (a: number) => Math.PI / 2 - a;
+
+export function finishProps(finish: OrnamentFinishId) {
+  switch (finish) {
+    case 'mate':
+      return { roughness: 0.82, metalness: 0.04, clearcoat: 0.0, clearcoatRoughness: 0.6, envMapIntensity: 0.25 };
+    case 'brillante':
+      return { roughness: 0.08, metalness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.1 };
+    case 'metalico':
+      return { roughness: 0.22, metalness: 0.92, clearcoat: 0.35, clearcoatRoughness: 0.12, envMapIntensity: 1.25 };
+    default:
+      return { roughness: 0.24, metalness: 0.16, clearcoat: 0.75, clearcoatRoughness: 0.2, envMapIntensity: 0.8 };
+  }
+}
 
 /* ----------------------- guirnalda de cuentas doradas ---------------------- */
 
@@ -108,6 +119,7 @@ function BeadGarland({ def, seed }: { def: ShapeDef; seed: string }) {
 export function Ornaments({ config, seed, def }: OrnamentsProps) {
   const palette = PALETTES[config.palette];
   const dark = BACKGROUNDS[config.background]?.dark ?? false;
+  const fin = finishProps(config.ornamentFinish ?? 'ceramica');
 
   const items = useMemo<Orn[]>(() => {
     if (config.ornaments === 'ninguno') return [];
@@ -132,11 +144,10 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
 
       let kind: Orn['kind'];
       if (config.ornaments === 'mix') {
-        kind = kindRoll < 0.6 ? 'bola' : kindRoll < 0.73 ? 'copo' : kindRoll < 0.87 ? 'estrella' : 'luz';
+        kind = kindRoll < 0.62 ? 'bola' : kindRoll < 0.82 ? 'estrella' : 'copo';
       } else if (config.ornaments === 'bolas') kind = 'bola';
       else if (config.ornaments === 'estrellas') kind = 'estrella';
-      else if (config.ornaments === 'copos') kind = 'copo';
-      else kind = 'luz';
+      else kind = 'copo';
 
       const color =
         palette.ornaments[Math.floor(colorRoll * palette.ornaments.length) % palette.ornaments.length];
@@ -164,7 +175,7 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
           yaw: outwardYaw(a),
           tilt,
         });
-      } else if (kind === 'copo') {
+      } else {
         const size = 0.14 + sizeJitter * 0.07;
         const r = surface + size * 0.5;
         out.push({
@@ -174,13 +185,6 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
           size,
           yaw: outwardYaw(a),
           tilt,
-        });
-      } else {
-        const r = surface + 0.065;
-        out.push({
-          kind: 'luz',
-          pos: [Math.cos(a) * r, y, Math.sin(a) * r],
-          color: palette.glow,
         });
       }
     }
@@ -201,13 +205,13 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
                 <sphereGeometry args={[o.size, 22, 16]} />
                 <meshPhysicalMaterial
                   color={o.color}
-                  roughness={0.2}
-                  metalness={0.22}
-                  clearcoat={0.7}
-                  clearcoatRoughness={0.2}
+                  roughness={fin.roughness}
+                  metalness={fin.metalness}
+                  clearcoat={fin.clearcoat}
+                  clearcoatRoughness={fin.clearcoatRoughness}
                   emissive={o.color}
-                  emissiveIntensity={0.07}
-                  envMapIntensity={0.7}
+                  emissiveIntensity={0.06}
+                  envMapIntensity={fin.envMapIntensity}
                 />
               </mesh>
               {/* cascabel dorado arriba */}
@@ -229,40 +233,11 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
                 <mesh geometry={getStarGeometry()} scale={o.size} castShadow>
                   <meshStandardMaterial
                     color={o.color}
-                    roughness={0.3}
-                    metalness={0.4}
+                    roughness={Math.min(1, fin.roughness + 0.04)}
+                    metalness={Math.min(1, fin.metalness + 0.05)}
                     emissive={o.color}
-                    emissiveIntensity={0.22}
-                  />
-                </mesh>
-              </group>
-            </group>
-          );
-        }
-        if (o.kind === 'copo') {
-          return (
-            <group key={i} position={o.pos} rotation={[0, o.yaw, 0]}>
-              <group rotation={[0, 0, o.tilt]}>
-                {[0, Math.PI / 3, -Math.PI / 3].map((rot) => (
-                  <mesh key={rot} rotation={[0, 0, rot]} castShadow>
-                    <boxGeometry args={[o.size * 2.2, o.size * 0.17, o.size * 0.13]} />
-                    <meshStandardMaterial
-                      color={o.color}
-                      roughness={0.3}
-                      metalness={0.12}
-                      emissive={o.color}
-                      emissiveIntensity={0.25}
-                    />
-                  </mesh>
-                ))}
-                <mesh>
-                  <sphereGeometry args={[o.size * 0.3, 12, 10]} />
-                  <meshStandardMaterial
-                    color={o.color}
-                    roughness={0.25}
-                    metalness={0.15}
-                    emissive={o.color}
-                    emissiveIntensity={0.32}
+                    emissiveIntensity={0.18}
+                    envMapIntensity={fin.envMapIntensity}
                   />
                 </mesh>
               </group>
@@ -270,12 +245,33 @@ export function Ornaments({ config, seed, def }: OrnamentsProps) {
           );
         }
         return (
-          <group key={i} position={o.pos}>
-            <mesh>
-              <sphereGeometry args={[0.05, 10, 10]} />
-              <meshBasicMaterial color={o.color} toneMapped={false} />
-            </mesh>
-            <GlowSprite color={o.color} scale={0.36} opacity={0.7} />
+          <group key={i} position={o.pos} rotation={[0, o.yaw, 0]}>
+            <group rotation={[0, 0, o.tilt]}>
+              {[0, Math.PI / 3, -Math.PI / 3].map((rot) => (
+                <mesh key={rot} rotation={[0, 0, rot]} castShadow>
+                  <boxGeometry args={[o.size * 2.2, o.size * 0.17, o.size * 0.13]} />
+                  <meshStandardMaterial
+                    color={o.color}
+                    roughness={Math.min(1, fin.roughness + 0.08)}
+                    metalness={fin.metalness * 0.7}
+                    emissive={o.color}
+                    emissiveIntensity={0.18}
+                    envMapIntensity={fin.envMapIntensity}
+                  />
+                </mesh>
+              ))}
+              <mesh>
+                <sphereGeometry args={[o.size * 0.3, 12, 10]} />
+                <meshStandardMaterial
+                  color={o.color}
+                  roughness={Math.min(1, fin.roughness + 0.04)}
+                  metalness={fin.metalness * 0.7}
+                  emissive={o.color}
+                  emissiveIntensity={0.22}
+                  envMapIntensity={fin.envMapIntensity}
+                />
+              </mesh>
+            </group>
           </group>
         );
       })}

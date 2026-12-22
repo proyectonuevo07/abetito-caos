@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { CaosEffectId, TreeConfig } from '../../lib/types';
 import { PALETTES } from '../../lib/presets';
 import { getShapeDef, getTierGeometry, getTiers, PUFFS, PUFF_SY, VOXEL } from './shapes';
-import { Ornaments } from './Ornaments';
+import { Ornaments, finishProps } from './Ornaments';
 import { Lights } from './Lights';
 import { Topper } from './Topper';
 import { getFoliageTexture } from './textures';
@@ -18,21 +18,22 @@ interface TreeProps {
   onTreeClick?: () => void;
 }
 
-/** Material tipo plástico/porcelana con capas de brillo y textura de flocking sutil. */
-function porcelainMaterial(color: string) {
+/** Material del árbol: respeta el acabado elegido (mate/brillante/metalico/ceramica). */
+function foliageMaterial(color: string, finish: import('../../lib/types').OrnamentFinishId) {
   const tex = getFoliageTexture();
+  const f = finishProps(finish);
   return (
     <meshPhysicalMaterial
       color={color}
       map={tex}
-      roughness={0.36}
-      metalness={0.02}
-      clearcoat={0.7}
-      clearcoatRoughness={0.24}
-      sheen={0.25}
+      roughness={Math.max(0.08, f.roughness - 0.08)}
+      metalness={f.metalness * 0.35}
+      clearcoat={f.clearcoat}
+      clearcoatRoughness={f.clearcoatRoughness}
+      sheen={finish === 'mate' ? 0.05 : 0.25}
       sheenColor="#fff7ea"
       sheenRoughness={0.75}
-      envMapIntensity={0.65}
+      envMapIntensity={f.envMapIntensity}
     />
   );
 }
@@ -169,14 +170,16 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
             rotation={[0, i * 0.7, 0]}
             onClick={handleClick}
           >
-            {porcelainMaterial(color)}
+            {foliageMaterial(color, config.ornamentFinish ?? 'ceramica')}
           </mesh>
         );
       })}
 
       {/* Forma nube: esferas achatadas con acabado porcelana */}
       {config.shape === 'nube' &&
-        PUFFS.map((p, i) => (
+        PUFFS.map((p, i) => {
+          const f = finishProps(config.ornamentFinish ?? 'ceramica');
+          return (
           <mesh
             key={i}
             castShadow
@@ -189,14 +192,15 @@ export function Tree({ config, seed, effect, onTreeClick }: TreeProps) {
             <meshPhysicalMaterial
               color={palette.foliage[i % palette.foliage.length]}
               map={foliageTex}
-              roughness={0.44}
-              metalness={0.02}
-              clearcoat={0.5}
-              clearcoatRoughness={0.3}
-              envMapIntensity={0.55}
+              roughness={Math.max(0.1, f.roughness - 0.02)}
+              metalness={f.metalness * 0.3}
+              clearcoat={f.clearcoat}
+              clearcoatRoughness={f.clearcoatRoughness}
+              envMapIntensity={f.envMapIntensity}
             />
           </mesh>
-        ))}
+          );
+        })}
 
       {/* Forma voxel: cubos instanciados */}
       {config.shape === 'voxel' && voxel.length > 0 && (

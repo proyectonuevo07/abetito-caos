@@ -154,39 +154,29 @@ export function getPodiumTexture(kind: BaseId, pal: PodiumPalette): THREE.Canvas
   const cy = size / 2;
 
   if (kind === 'nieve') {
-    ctx.fillStyle = mixHex(pal.floor, '#fffdf8', 0.55);
+    ctx.fillStyle = '#f7f3ea';
     ctx.fillRect(0, 0, size, size);
-    const shade = ctx.createRadialGradient(cx, cy, 50, cx, cy, 300);
-    shade.addColorStop(0, 'rgba(120,108,90,0)');
-    shade.addColorStop(0.75, 'rgba(120,108,90,0.05)');
-    shade.addColorStop(1, 'rgba(120,108,90,0.13)');
+    const shade = ctx.createRadialGradient(cx, cy, 40, cx, cy, 320);
+    shade.addColorStop(0, 'rgba(255,255,255,0.35)');
+    shade.addColorStop(0.7, 'rgba(170,190,210,0.06)');
+    shade.addColorStop(1, 'rgba(120,140,160,0.18)');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, size, size);
-    // motitas de escarcha / chocolate caliente
-    for (let i = 0; i < 1450; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const r = 0.5 + rng() * 1.6;
-      ctx.fillStyle = `rgba(118,104,86,${0.05 + rng() * 0.15})`;
+    for (let i = 0; i < 2200; i++) {
+      const x = rng() * size; const y = rng() * size; const r = 0.4 + rng() * 1.8;
+      ctx.fillStyle = `rgba(255,255,255,${0.25 + rng() * 0.65})`;
       softDot(ctx, x, y, r);
     }
-    for (let i = 0; i < 380; i++) {
-      ctx.fillStyle = `rgba(255,255,255,${0.35 + rng() * 0.55})`;
-      softDot(ctx, rng() * size, rng() * size, 0.6 + rng() * 1.3);
+    for (let i = 0; i < 900; i++) {
+      const x = rng() * size; const y = rng() * size; const r = 0.8 + rng() * 2.6;
+      ctx.fillStyle = `rgba(190,205,220,${0.04 + rng() * 0.10})`;
+      softDot(ctx, x, y, r);
     }
-    // destellitos
-    for (let i = 0; i < 26; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const r = 2 + rng() * 3;
-      ctx.strokeStyle = `rgba(255,255,255,${0.35 + rng() * 0.35})`;
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(x - r, y);
-      ctx.lineTo(x + r, y);
-      ctx.moveTo(x, y - r);
-      ctx.lineTo(x, y + r);
-      ctx.stroke();
+    for (let i = 0; i < 45; i++) {
+      const x = rng() * size; const y = rng() * size; const r = 2 + rng() * 3.5;
+      ctx.strokeStyle = `rgba(255,255,255,${0.45 + rng() * 0.4})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke();
     }
   } else if (kind === 'pasto') {
     ctx.fillStyle = mixHex(pal.foliage, '#eaf1de', 0.52);
@@ -313,45 +303,68 @@ export function getPodiumTexture(kind: BaseId, pal: PodiumPalette): THREE.Canvas
       ctx.fillRect(rng() * size, rng() * size, 3 + rng() * 12, 0.8);
     }
   } else if (kind === 'hielo') {
-    ctx.fillStyle = mixHex(pal.floor, '#cfe8f4', 0.72);
+    ctx.fillStyle = '#b9dced';
     ctx.fillRect(0, 0, size, size);
+    const tile = 64;
+    for (let y = 0; y < size; y += tile) {
+      for (let x = 0; x < size; x += tile) {
+        const v = 0.86 + rng() * 0.2;
+        ctx.fillStyle = `rgb(${Math.floor(165*v)},${Math.floor(214*v)},${Math.floor(234*v)})`;
+        ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 2, y + 2, tile - 4, tile - 4);
+        ctx.strokeStyle = 'rgba(60,110,150,0.2)';
+        ctx.strokeRect(x + 1, y + 1, tile - 2, tile - 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
+        ctx.fillRect(x + 4, y + 4, tile * 0.45, tile * 0.22);
+      }
+    }
     const glow = ctx.createRadialGradient(cx - 30, cy - 40, 20, cx, cy, 320);
     glow.addColorStop(0, 'rgba(255,255,255,0.55)');
-    glow.addColorStop(0.5, 'rgba(255,255,255,0.10)');
-    glow.addColorStop(1, 'rgba(70,120,160,0.22)');
+    glow.addColorStop(0.5, 'rgba(210,245,255,0.10)');
+    glow.addColorStop(1, 'rgba(40,90,130,0.22)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, size, size);
-    // vetas de hielo
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 55; i++) {
       const a = rng() * Math.PI * 2;
-      const r0 = 20 + rng() * 90;
-      const r1 = r0 + 60 + rng() * 170;
-      ctx.strokeStyle = `rgba(255,255,255,${0.12 + rng() * 0.25})`;
-      ctx.lineWidth = 1 + rng() * 2.4;
+      const r0 = 10 + rng() * 120;
+      const r1 = r0 + 30 + rng() * 140;
+      ctx.strokeStyle = `rgba(255,255,255,${0.10 + rng() * 0.28})`;
+      ctx.lineWidth = 1 + rng() * 2.2;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      ctx.lineTo(cx + Math.cos(a + 0.12) * r1, cy + Math.sin(a + 0.12) * r1);
+      ctx.lineTo(cx + Math.cos(a + (rng() - 0.5) * 0.4) * r1, cy + Math.sin(a + (rng() - 0.5) * 0.4) * r1);
       ctx.stroke();
     }
-    // grietas
-    for (let i = 0; i < 9; i++) {
-      let x = cx + (rng() - 0.5) * 80;
-      let y = cy + (rng() - 0.5) * 80;
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1;
+    for (let i = 0; i < 10; i++) {
+      let x = cx + (rng() - 0.5) * 180;
+      let y = cy + (rng() - 0.5) * 180;
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      for (let k = 0; k < 5; k++) {
-        x += Math.cos(i * 1.3 + k) * (18 + rng() * 22);
-        y += Math.sin(i * 1.3 + k) * (18 + rng() * 22);
-        ctx.lineTo(x, y);
-      }
+      for (let k = 0; k < 6; k++) { x += (rng() - 0.5) * 55; y += (rng() - 0.5) * 55; ctx.lineTo(x, y); }
       ctx.stroke();
     }
-    for (let i = 0; i < 220; i++) {
-      ctx.fillStyle = `rgba(255,255,255,${0.25 + rng() * 0.6})`;
-      softDot(ctx, rng() * size, rng() * size, 0.6 + rng() * 1.8);
-    }
+    for (let i = 0; i < 320; i++) { ctx.fillStyle = `rgba(255,255,255,${0.25 + rng() * 0.7})`; softDot(ctx, rng() * size, rng() * size, 0.5 + rng() * 2.2); }
+  } else if (kind === 'arena') {
+    ctx.fillStyle = '#ead8a8'; ctx.fillRect(0, 0, size, size);
+    const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 320);
+    g.addColorStop(0, 'rgba(255,250,225,0.45)'); g.addColorStop(1, 'rgba(150,110,60,0.18)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 4500; i++) { ctx.fillStyle = `rgba(${120 + Math.floor(rng() * 60)},${90 + Math.floor(rng() * 40)},40,${0.04 + rng() * 0.1})`; ctx.fillRect(rng() * size, rng() * size, 1 + rng() * 2, 1 + rng() * 2); }
+    for (let i = 0; i < 140; i++) { ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.beginPath(); const y = rng() * size; ctx.moveTo(0, y); ctx.quadraticCurveTo(size * 0.5, y + (rng() - 0.5) * 18, size, y + (rng() - 0.5) * 10); ctx.stroke(); }
+  } else if (kind === 'terrazo') {
+    ctx.fillStyle = '#efeae0'; ctx.fillRect(0, 0, size, size);
+    const cols = ['#f2b6a0', '#b8d8c4', '#f4d58d', '#c9c2f0', '#f7efe2', '#8fb7d8'];
+    for (let i = 0; i < 420; i++) { ctx.fillStyle = cols[i % cols.length]; ctx.globalAlpha = 0.75; const x = rng() * size, y = rng() * size, rx = 4 + rng() * 12, ry = 3 + rng() * 9; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1; for (let i = 0; i < 1800; i++) { ctx.fillStyle = 'rgba(80,70,60,0.04)'; ctx.fillRect(rng() * size, rng() * size, 1.5, 1.5); }
+  } else if (kind === 'galaxia') {
+    ctx.fillStyle = '#171233'; ctx.fillRect(0, 0, size, size);
+    const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 330); g.addColorStop(0, 'rgba(120,90,255,0.35)'); g.addColorStop(0.5, 'rgba(40,140,255,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0.2)'); ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 700; i++) { ctx.fillStyle = `rgba(255,255,255,${0.2 + rng() * 0.8})`; softDot(ctx, rng() * size, rng() * size, 0.4 + rng() * 1.8); }
+    for (let i = 0; i < 60; i++) { ctx.fillStyle = ['#8ad7ff', '#ffd6ff', '#fff3a8', '#b7a6ff'][i % 4]; softDot(ctx, rng() * size, rng() * size, 1.2 + rng() * 2.8); }
   }
 
   const tex = new THREE.CanvasTexture(c);

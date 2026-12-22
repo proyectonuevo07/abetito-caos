@@ -181,6 +181,9 @@ export const TOPPERS: Option<TopperId>[] = [
   { id: 'estrella_neon', label: 'Estrella neón', emoji: '🌟' },
   { id: 'corona', label: 'Corona', emoji: '👑' },
   { id: 'corazon', label: 'Corazón', emoji: '❤️' },
+  { id: 'luna', label: 'Luna', emoji: '🌙' },
+  { id: 'copo', label: 'Copo', emoji: '❄️' },
+  { id: 'lazo', label: 'Moño', emoji: '🎀' },
   { id: 'bola', label: 'Esfera', emoji: '🔮' },
   { id: 'punta', label: 'Punta', emoji: '🔺' },
   { id: 'ninguno', label: 'Sin copete', emoji: '🚫' },
@@ -191,13 +194,19 @@ export const ORNAMENT_OPTIONS: Option<OrnamentId>[] = [
   { id: 'bolas', label: 'Esferas', emoji: '🔴' },
   { id: 'estrellas', label: 'Estrellas', emoji: '✨' },
   { id: 'copos', label: 'Copos', emoji: '❄️' },
-  { id: 'luces', label: 'Foquitos', emoji: '💡' },
   { id: 'ninguno', label: 'Nada', emoji: '🚫' },
+];
+
+export const ORNAMENT_FINISHES: Option<import('./types').OrnamentFinishId>[] = [
+  { id: 'ceramica', label: 'Cerámica', emoji: '🏺', hint: 'Brillo suave tipo porcelana' },
+  { id: 'brillante', label: 'Brillante', emoji: '✨', hint: 'Súper glossy y reflejante' },
+  { id: 'metalico', label: 'Metálico', emoji: '🪙', hint: 'Reflejo metálico' },
+  { id: 'mate', label: 'Mate', emoji: '🫧', hint: 'Suave, sin reflejo fuerte' },
 ];
 
 export const LIGHT_STYLES: Option<LightStyleId>[] = [
   { id: 'ninguna', label: 'Sin luces', emoji: '🚫' },
-  { id: 'espiral', label: 'Espiral', emoji: '🌀' },
+  { id: 'espiral', label: 'Guirnalda', emoji: '💡' },
   { id: 'puntos', label: 'Puntitos', emoji: '✨' },
 ];
 
@@ -209,11 +218,14 @@ export const LIGHT_MODES: Option<LightModeId>[] = [
 ];
 
 export const BASES: Option<BaseId>[] = [
-  { id: 'nieve', label: 'Nieve', emoji: '❄️', hint: 'Copitos y escarcha' },
-  { id: 'pasto', label: 'Pasto', emoji: '🌿', hint: 'Césped suave' },
+  { id: 'nieve', label: 'Nieve', emoji: '❄️', hint: 'Nieve esponjosa con brillo' },
+  { id: 'pasto', label: 'Pasto', emoji: '🌿', hint: 'Césped con pastito real' },
   { id: 'tapete', label: 'Tapete', emoji: '🧶', hint: 'Alfombra con flecos' },
-  { id: 'madera', label: 'Madera', emoji: '🪵', hint: 'Tablitas cálidas' },
-  { id: 'hielo', label: 'Hielo', emoji: '🧊', hint: 'Piso brillante' },
+  { id: 'madera', label: 'Madera', emoji: '🪵', hint: 'Tablas con veta y sombras' },
+  { id: 'hielo', label: 'Hielo', emoji: '🧊', hint: 'Hielo cristalino tipo frozen' },
+  { id: 'arena', label: 'Arena', emoji: '🏖️', hint: 'Arena dorada suave' },
+  { id: 'terrazo', label: 'Terrazo', emoji: '🪨', hint: 'Piedritas de colores' },
+  { id: 'galaxia', label: 'Galaxia', emoji: '🌌', hint: 'Brillo espacial' },
   { id: 'ninguna', label: 'Liso', emoji: '🚫', hint: 'Solo el color' },
 ];
 
@@ -466,6 +478,7 @@ export const DEFAULT_CONFIG: TreeConfig = {
   palette: 'verde',
   topper: 'estrella',
   ornaments: 'mix',
+  ornamentFinish: 'ceramica',
   ornamentDensity: 62,
   lightStyle: 'espiral',
   lightMode: 'secuencial',
@@ -486,12 +499,14 @@ export function resolveConfig(raw: unknown): TreeConfig {
   const paletteKeys = Object.keys(PALETTES) as PaletteId[];
   const bgKeys = Object.keys(BACKGROUNDS) as BgId[];
   const lightKeys = Object.keys(LIGHT_COLORS) as LightColorId[];
+  const rawOrn = r.ornaments === ('luces' as unknown) ? 'bolas' : r.ornaments;
   return {
     version: 1,
     shape: valid(r.shape, SHAPES, DEFAULT_CONFIG.shape),
     palette: paletteKeys.includes(r.palette as PaletteId) ? (r.palette as PaletteId) : DEFAULT_CONFIG.palette,
     topper: valid(r.topper, TOPPERS, DEFAULT_CONFIG.topper),
-    ornaments: valid(r.ornaments, ORNAMENT_OPTIONS, DEFAULT_CONFIG.ornaments),
+    ornaments: valid(rawOrn, ORNAMENT_OPTIONS, DEFAULT_CONFIG.ornaments),
+    ornamentFinish: valid((r as Record<string, unknown>).ornamentFinish, ORNAMENT_FINISHES, DEFAULT_CONFIG.ornamentFinish),
     ornamentDensity: clamp(Number.isFinite(r.ornamentDensity) ? Number(r.ornamentDensity) : 62, 0, 100),
     lightStyle: valid(r.lightStyle, LIGHT_STYLES, DEFAULT_CONFIG.lightStyle),
     lightMode: valid(r.lightMode, LIGHT_MODES, DEFAULT_CONFIG.lightMode),
@@ -530,6 +545,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'verde',
     topper: 'estrella',
     ornaments: 'mix',
+    ornamentFinish: 'ceramica',
     ornamentDensity: 62,
     lightStyle: 'espiral',
     lightMode: 'secuencial',
@@ -547,6 +563,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'nordico',
     topper: 'estrella',
     ornaments: 'bolas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 46,
     lightStyle: 'espiral',
     lightMode: 'secuencial',
@@ -564,6 +581,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'sakura',
     topper: 'corazon',
     ornaments: 'bolas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 56,
     lightStyle: 'puntos',
     lightMode: 'parpadeo',
@@ -581,6 +599,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'menta',
     topper: 'corona',
     ornaments: 'mix',
+ornamentFinish: 'ceramica',
     ornamentDensity: 55,
     lightStyle: 'puntos',
     lightMode: 'aleatorio',
@@ -598,6 +617,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'dorado',
     topper: 'corona',
     ornaments: 'estrellas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 48,
     lightStyle: 'espiral',
     lightMode: 'secuencial',
@@ -615,6 +635,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'verde',
     topper: 'estrella',
     ornaments: 'ninguno',
+ornamentFinish: 'ceramica',
     ornamentDensity: 50,
     lightStyle: 'puntos',
     lightMode: 'parpadeo',
@@ -632,6 +653,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'neon',
     topper: 'estrella_neon',
     ornaments: 'estrellas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 55,
     lightStyle: 'puntos',
     lightMode: 'aleatorio',
@@ -649,6 +671,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'alien',
     topper: 'bola',
     ornaments: 'bolas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 70,
     lightStyle: 'espiral',
     lightMode: 'secuencial',
@@ -666,6 +689,7 @@ export const PRESETS: PresetDef[] = [
     palette: 'candy',
     topper: 'corona',
     ornaments: 'mix',
+ornamentFinish: 'ceramica',
     ornamentDensity: 75,
     lightStyle: 'puntos',
     lightMode: 'aleatorio',
@@ -682,7 +706,8 @@ export const PRESETS: PresetDef[] = [
     shape: 'minimal',
     palette: 'fuego',
     topper: 'punta',
-    ornaments: 'luces',
+    ornaments: 'bolas',
+ornamentFinish: 'ceramica',
     ornamentDensity: 60,
     lightStyle: 'espiral',
     lightMode: 'parpadeo',
@@ -706,6 +731,7 @@ export function makeRandomConfig(): TreeConfig {
     palette: pick(Object.keys(PALETTES) as PaletteId[], Math.random),
     topper: pick(TOPPERS, Math.random).id,
     ornaments: pick(ORNAMENT_OPTIONS, Math.random).id,
+    ornamentFinish: pick(['ceramica', 'brillante', 'metalico', 'mate'] as const, Math.random),
     ornamentDensity: Math.round(40 + Math.random() * 55),
     lightStyle: pick(LIGHT_STYLES, Math.random).id,
     lightMode: pick(LIGHT_MODES, Math.random).id,

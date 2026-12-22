@@ -144,8 +144,30 @@ export function Lights({ config, def }: LightsProps) {
         const c = colors[i % colors.length];
         return (
           <group key={i} position={p}>
+            {/* casquillo */}
+            <mesh position={[0, 0.055, 0]}>
+              <cylinderGeometry args={[0.018, 0.022, 0.04, 8]} />
+              <meshStandardMaterial color="#6b6f76" roughness={0.35} metalness={0.7} />
+            </mesh>
+            {/* foco tipo bombillita */}
             <mesh>
-              <sphereGeometry args={[0.044, 8, 8]} />
+              <sphereGeometry args={[0.058, 12, 10]} />
+              <meshPhysicalMaterial
+                color={c}
+                emissive={c}
+                emissiveIntensity={1.2}
+                roughness={0.18}
+                metalness={0.05}
+                clearcoat={0.8}
+                clearcoatRoughness={0.12}
+                transparent
+                opacity={0.95}
+                toneMapped={false}
+              />
+            </mesh>
+            {/* núcleo brillante para que siempre se vea encendido */}
+            <mesh>
+              <sphereGeometry args={[0.03, 10, 8]} />
               <meshBasicMaterial
                 ref={(m: THREE.MeshBasicMaterial | null) => {
                   bulbMats.current[i] = m;
@@ -159,7 +181,7 @@ export function Lights({ config, def }: LightsProps) {
               ref={(s: THREE.Sprite | null) => {
                 spriteRefs.current[i] = s;
               }}
-              scale={[0.38, 0.38, 1]}
+              scale={[0.42, 0.42, 1]}
             >
               <spriteMaterial
                 ref={(m: THREE.SpriteMaterial | null) => {
@@ -168,7 +190,7 @@ export function Lights({ config, def }: LightsProps) {
                 map={glow}
                 color={c}
                 transparent
-                opacity={0.8}
+                opacity={0.9}
                 blending={THREE.AdditiveBlending}
                 depthWrite={false}
                 toneMapped={false}

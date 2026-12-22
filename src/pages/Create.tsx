@@ -14,6 +14,7 @@ import {
   LIGHT_MODES,
   LIGHT_STYLES,
   MUSIC_OPTIONS,
+  ORNAMENT_FINISHES,
   ORNAMENT_OPTIONS,
   PALETTES,
   PARTICLES,
@@ -24,7 +25,6 @@ import {
   makeRandomConfig,
   nextChristmas,
   resolveConfig,
-  toLocalInputValue,
   type PresetDef,
 } from '../lib/presets';
 import type {
@@ -39,8 +39,6 @@ import { audio } from '../lib/audio';
 import { fireConfetti } from '../lib/confetti';
 import { copyText, shareLink } from '../lib/clipboard';
 import { toast } from '../lib/bus';
-
-type OpenMode = 'xmas' | 'now' | 'custom';
 
 function Section({
   emoji,
@@ -104,8 +102,6 @@ export function Create() {
   const [title, setTitle] = useState('Mi árbol');
   const [message, setMessage] = useState('');
   const [config, setConfig] = useState<TreeConfig>(() => (initialPreset ? { ...initialPreset.config } : { ...DEFAULT_CONFIG }));
-  const [openMode, setOpenMode] = useState<OpenMode>('xmas');
-  const [customDate, setCustomDate] = useState(() => toLocalInputValue(nextChristmas()));
   const [loading, setLoading] = useState(!!editSlug);
   const [editing, setEditing] = useState(false);
   const [editCode, setEditCode] = useState<string | null>(null);
@@ -140,20 +136,6 @@ export function Create() {
         setConfig(resolveConfig(tree.config));
         setEditCode(code);
         setEditing(true);
-        const d = new Date(tree.open_at);
-        const xmas = nextChristmas();
-        if (d.getTime() <= Date.now() + 30_000) {
-          setOpenMode('now');
-        } else if (
-          d.getFullYear() === xmas.getFullYear() &&
-          d.getMonth() === xmas.getMonth() &&
-          d.getDate() === xmas.getDate()
-        ) {
-          setOpenMode('xmas');
-        } else {
-          setOpenMode('custom');
-          setCustomDate(toLocalInputValue(d));
-        }
         setLoading(false);
       })
       .catch((e) => {
@@ -214,13 +196,6 @@ export function Create() {
     }
   };
 
-  const resolveOpenAt = (): string => {
-    if (openMode === 'now') return new Date().toISOString();
-    if (openMode === 'xmas') return nextChristmas().toISOString();
-    const d = new Date(customDate);
-    return Number.isNaN(d.getTime()) ? nextChristmas().toISOString() : d.toISOString();
-  };
-
   const handleSubmit = async () => {
     if (busy || loading || result) return;
     setBusy(true);
@@ -229,7 +204,7 @@ export function Create() {
       title: cleanTitle,
       message: message.trim().slice(0, 200),
       config,
-      open_at: resolveOpenAt(),
+      open_at: nextChristmas().toISOString(),
     };
     try {
       if (editing && editSlug && editCode) {
@@ -340,43 +315,7 @@ export function Create() {
                 placeholder="Ej. ¡Dejen sus regalitos! 🎁"
               />
             </div>
-            <div className="field">
-              <span className="field-label">¿Cuándo se abren los regalos?</span>
-              <div className="seg seg-3">
-                {(
-                  [
-                    { id: 'xmas', label: '🎄 25 de diciembre' },
-                    { id: 'now', label: '🔓 Abrir ya' },
-                    { id: 'custom', label: '📅 Otra fecha' },
-                  ] as { id: OpenMode; label: string }[]
-                ).map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    className={`seg-btn ${openMode === o.id ? 'is-active' : ''}`}
-                    onClick={() => setOpenMode(o.id)}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-              {openMode === 'custom' && (
-                <input
-                  type="datetime-local"
-                  className="input"
-                  value={customDate}
-                  onChange={(e) => setCustomDate(e.target.value)}
-                />
-              )}
-              <p className="hint">
-                {openMode === 'xmas'
-                  ? `Se abrirán el ${formatDateLong(nextChristmas().toISOString())}. `
-                  : openMode === 'now'
-                    ? 'Cualquiera podrá abrir los regalos desde ya. '
-                    : 'Elige el día y la hora exactos. '}
-                Tú, con tu código de dueño, siempre puedes abrirlos antes. 😉
-              </p>
-            </div>
+            <p className="hint">Los regalos se abren el {formatDateLong(nextChristmas().toISOString())}. Tú, con tu código de dueño, siempre puedes abrirlos antes. 😉</p>
           </Section>
 
           <Section emoji="⚡" title="Presets" right={<button type="button" className="btn btn-random btn-sm" onClick={randomize}>🎲 Sorpréndeme</button>}>
@@ -468,6 +407,23 @@ export function Create() {
                 onChange={(v) => update({ ornamentDensity: v })}
                 disabled={config.ornaments === 'ninguno'}
               />
+            </div>
+            <div className="field">
+              <span className="field-label">Acabado (árbol, adornos y regalos)</span>
+              <div className="chips">
+                {ORNAMENT_FINISHES.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`chip ${config.ornamentFinish === f.id ? 'is-active' : ''}`}
+                    onClick={() => update({ ornamentFinish: f.id })}
+                    title={f.hint}
+                  >
+                    {f.emoji} {f.label}
+                  </button>
+                ))}
+              </div>
+              <p className="hint">{ORNAMENT_FINISHES.find((f) => f.id === config.ornamentFinish)?.hint}. Aplica al árbol y también a los regalos.</p>
             </div>
           </Section>
 

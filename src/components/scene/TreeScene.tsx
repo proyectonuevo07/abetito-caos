@@ -193,6 +193,7 @@ export function TreeScene({
             <GiftsPile
               gifts={gifts}
               hoveredId={hoveredId}
+              finish={cfg.ornamentFinish}
               onGiftHover={onGiftHover}
               onGiftClick={onGiftClick}
               dropAt={giftDropAt}

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { GiftRecord } from '../../lib/types';
+import type { GiftRecord, OrnamentFinishId } from '../../lib/types';
 import { ribbonHex, wrapHex } from '../../lib/presets';
 import { hashStr, mulberry32 } from '../../lib/random';
 import { GlowSprite, getGlowTexture, getWrapTexture, type WrapPattern } from './textures';
 import { getHeartGeometry, getStarGeometry } from './geometry';
+import { finishProps } from './Ornaments';
 
 interface Ring {
   r: number;
@@ -464,11 +465,12 @@ interface GiftBoxProps {
   highlighted: boolean;
   /** Instante (performance.now()) en que cae; ausente = ya estaba puesto. */
   dropAt?: number;
+  finish: OrnamentFinishId;
   onSelect: (g: GiftRecord) => void;
   onHover: (id: string | null) => void;
 }
 
-function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBoxProps) {
+function GiftBox({ gift, slot, highlighted, dropAt, finish, onSelect, onHover }: GiftBoxProps) {
   const group = useRef<THREE.Group>(null);
   const born = useRef(performance.now());
   const landFx = useRef<THREE.Group>(null);
@@ -537,11 +539,17 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
   }, [gift.gift_type, gift.id, gift.wrap_color, gift.ribbon_color]);
 
   const wrapTex = getWrapTexture(style.pattern);
+  const fin = finishProps(finish);
   const isCarta = gift.gift_type === 'carta';
   const isBomba = gift.gift_type === 'bomba';
   const isCarbon = gift.gift_type === 'carbon';
   const isDorado = gift.gift_type === 'dorado';
   const isMusica = gift.gift_type === 'musica';
+  const boxRough = isDorado ? Math.min(style.rough, fin.roughness * 0.5) : isCarbon ? 0.72 : Math.max(0.06, fin.roughness * 0.85);
+  const boxMetal = isDorado ? Math.max(style.metal, fin.metalness + 0.35) : isCarbon ? 0.12 : Math.min(1, style.metal + fin.metalness * 0.35);
+  const boxClear = isDorado ? 0.95 : isCarbon ? 0.12 : fin.clearcoat;
+  const boxClearR = isDorado ? 0.08 : isCarbon ? 0.7 : fin.clearcoatRoughness;
+  const boxEnv = isDorado ? 1.25 : fin.envMapIntensity;
 
   const H = u * (isCarbon ? 0.66 : 0.78);
   const bodyH = H * 0.78;
@@ -679,13 +687,13 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
             <meshPhysicalMaterial
               color={style.wrap}
               map={isCarbon ? undefined : wrapTex}
-              roughness={style.rough}
-              metalness={style.metal}
-              clearcoat={isDorado ? 0.85 : isCarbon ? 0.18 : 0.55}
-              clearcoatRoughness={isCarbon ? 0.6 : 0.22}
+              roughness={boxRough}
+              metalness={boxMetal}
+              clearcoat={boxClear}
+              clearcoatRoughness={boxClearR}
               sheen={isCarbon ? 0 : 0.35}
               sheenColor="#ffffff"
-              envMapIntensity={isDorado ? 1.15 : 0.7}
+              envMapIntensity={boxEnv}
               emissive={isDorado ? '#7a4500' : '#000000'}
               emissiveIntensity={isDorado ? 0.46 : 0}
             />
@@ -696,13 +704,13 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
             <meshPhysicalMaterial
               color={style.lid}
               map={isCarbon ? undefined : wrapTex}
-              roughness={isDorado ? 0.14 : style.rough}
-              metalness={isDorado ? 0.86 : style.metal}
-              clearcoat={isDorado ? 0.9 : isCarbon ? 0.14 : 0.6}
-              clearcoatRoughness={isCarbon ? 0.6 : 0.22}
+              roughness={isDorado ? Math.min(0.14, boxRough) : boxRough}
+              metalness={isDorado ? Math.max(0.86, boxMetal) : boxMetal}
+              clearcoat={boxClear}
+              clearcoatRoughness={boxClearR}
               sheen={isCarbon ? 0 : 0.4}
               sheenColor="#ffffff"
-              envMapIntensity={isDorado ? 1.2 : 0.7}
+              envMapIntensity={boxEnv}
               emissive={isDorado ? '#8a5200' : '#000000'}
               emissiveIntensity={isDorado ? 0.52 : 0}
             />
@@ -813,13 +821,14 @@ function GiftBox({ gift, slot, highlighted, dropAt, onSelect, onHover }: GiftBox
 interface GiftsPileProps {
   gifts: GiftRecord[];
   hoveredId: string | null;
+  finish?: OrnamentFinishId;
   onGiftHover?: (id: string | null) => void;
   onGiftClick?: (g: GiftRecord) => void;
   /** Instantes de caída por id de regalo (solo los recién llegados). */
   dropAt?: Record<string, number>;
 }
 
-export function GiftsPile({ gifts, hoveredId, onGiftHover, onGiftClick, dropAt }: GiftsPileProps) {
+export function GiftsPile({ gifts, hoveredId, finish = 'ceramica', onGiftHover, onGiftClick, dropAt }: GiftsPileProps) {
   const shown = gifts.slice(0, MAX_VISIBLE_GIFTS);
 
   useEffect(() => {
@@ -841,6 +850,7 @@ export function GiftsPile({ gifts, hoveredId, onGiftHover, onGiftClick, dropAt }
             slot={slot}
             highlighted={hoveredId === g.id}
             dropAt={dropAt?.[g.id]}
+            finish={finish}
             onSelect={(gift) => onGiftClick?.(gift)}
             onHover={(id) => onGiftHover?.(id)}
           />

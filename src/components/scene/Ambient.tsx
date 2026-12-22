@@ -40,10 +40,10 @@ function mixColor(a: string, b: string, t: number): string {
 
 function GrassTufts({ palette, mobile }: { palette: PaletteDef; mobile: boolean }) {
   const data = useMemo(() => {
-    const rng = mulberry32(hashStr('grass-tufts|' + palette.foliage[0]));
-    const n = mobile ? 36 : 58;
+    const rng = mulberry32(hashStr('grass-tufts-v2|' + palette.foliage[0]));
+    const n = mobile ? 90 : 170;
     // Pasto siempre verde, aunque el árbol sea rosa, azul o dorado.
-    const colors = ['#6f9d6a', '#86b37f', '#5b8a5a', '#9cc492'];
+    const colors = ['#5f9558', '#7fb06f', '#4f864d', '#9ccc8f', '#6aa05f'];
     const out: {
       pos: [number, number, number];
       rot: [number, number, number];
@@ -53,12 +53,12 @@ function GrassTufts({ palette, mobile }: { palette: PaletteDef; mobile: boolean 
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2;
       // matitas alrededor del borde y algunas entre los regalos
-      const r = i < n * 0.72 ? 3.0 + rng() * 0.68 : 2.1 + rng() * 0.9;
-      const h = 0.07 + rng() * 0.13;
+      const r = i < n * 0.55 ? 3.0 + rng() * 0.7 : 1.7 + rng() * 1.6;
+      const h = 0.06 + rng() * 0.17;
       out.push({
         pos: [Math.cos(a) * r, h / 2, Math.sin(a) * r],
-        rot: [(rng() - 0.5) * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.5],
-        scale: [0.8 + rng() * 0.6, h / GRASS_H, 0.8 + rng() * 0.6],
+        rot: [(rng() - 0.5) * 0.7, rng() * Math.PI * 2, (rng() - 0.5) * 0.7],
+        scale: [0.7 + rng() * 0.8, h / GRASS_H, 0.7 + rng() * 0.8],
         color: colors[i % colors.length],
       });
     }
@@ -67,8 +67,8 @@ function GrassTufts({ palette, mobile }: { palette: PaletteDef; mobile: boolean 
 
   return (
     <Instances limit={data.length} castShadow>
-      <coneGeometry args={[0.026, GRASS_H, 5]} />
-      <meshStandardMaterial color="#ffffff" roughness={0.72} />
+      <coneGeometry args={[0.024, GRASS_H, 5]} />
+      <meshStandardMaterial color="#ffffff" roughness={0.85} />
       {data.map((t, i) => (
         <Instance key={i} position={t.pos} rotation={t.rot} scale={t.scale} color={t.color} />
       ))}
@@ -122,28 +122,35 @@ export function Ground({ config }: { config: TreeConfig }) {
   const sideColor = useMemo(() => {
     switch (base) {
       case 'nieve':
-        return '#e9e1d0';
+        return '#efe7d8';
       case 'pasto':
-        return mixColor(foliage, '#dbe5c8', 0.55);
+        return '#7a5a3a';
       case 'tapete':
         return '#5c1724';
       case 'madera':
-        return '#6e472b';
+        return '#5a3a22';
       case 'hielo':
-        return '#a8cfdf';
+        return '#9fd0e6';
+      case 'arena':
+        return '#d8c28a';
+      case 'terrazo':
+        return '#d8d3c8';
+      case 'galaxia':
+        return '#1c1640';
       default: {
         const c = new THREE.Color(palette.floor);
         c.multiplyScalar(0.86);
         return `#${c.getHexString()}`;
       }
     }
-  }, [base, foliage, palette.floor]);
+  }, [base, palette.floor]);
 
   const rimColor =
-    base === 'tapete' ? '#d9b264' : base === 'hielo' ? '#e8f7fd' : base === 'madera' ? '#a7774a' : '#f6f0e1';
+    base === 'tapete' ? '#d9b264' : base === 'hielo' ? '#eaf8ff' : base === 'madera' ? '#b07a4a' : base === 'arena' ? '#f3e3b2' : base === 'terrazo' ? '#f4efe6' : base === 'galaxia' ? '#8aa7ff' : '#f6f0e1';
   const topRough =
-    base === 'hielo' ? 0.12 : base === 'madera' ? 0.56 : base === 'nieve' ? 0.6 : base === 'pasto' ? 0.8 : 0.86;
-  const topClear = base === 'hielo' ? 0.9 : base === 'nieve' ? 0.28 : base === 'madera' ? 0.3 : 0.1;
+    base === 'hielo' ? 0.08 : base === 'madera' ? 0.72 : base === 'nieve' ? 0.92 : base === 'pasto' ? 0.95 : base === 'arena' ? 0.98 : base === 'terrazo' ? 0.35 : base === 'galaxia' ? 0.25 : 0.86;
+  const topClear = base === 'hielo' ? 1.0 : base === 'nieve' ? 0.12 : base === 'madera' ? 0.18 : base === 'terrazo' ? 0.55 : base === 'galaxia' ? 0.7 : 0.08;
+  const topMetal = base === 'hielo' ? 0.05 : base === 'terrazo' ? 0.08 : base === 'galaxia' ? 0.2 : 0.0;
 
   return (
     <group>
@@ -179,10 +186,12 @@ export function Ground({ config }: { config: TreeConfig }) {
           color={tex ? '#ffffff' : palette.floor}
           map={tex ?? undefined}
           roughness={topRough}
-          metalness={base === 'hielo' ? 0.1 : 0}
+          metalness={topMetal}
           clearcoat={topClear}
-          clearcoatRoughness={base === 'hielo' ? 0.08 : 0.35}
-          envMapIntensity={base === 'hielo' ? 0.85 : 0.3}
+          clearcoatRoughness={base === 'hielo' ? 0.06 : 0.35}
+          envMapIntensity={base === 'hielo' ? 1.1 : base === 'galaxia' ? 0.9 : 0.35}
+          emissive={base === 'galaxia' ? '#3b2d7a' : '#000000'}
+          emissiveIntensity={base === 'galaxia' ? 0.25 : 0}
         />
       </mesh>
 

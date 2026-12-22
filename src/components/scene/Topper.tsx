@@ -9,31 +9,41 @@ import { getHeartGeometry, getStarGeometry } from './geometry';
 
 function StarMesh({ color, glow, neon = false }: { color: string; glow: string; neon?: boolean }) {
   const geo = useMemo(() => getStarGeometry(), []);
+  const neonColor = '#ffe89a';
+  const neonGlow = '#fff0a8';
+  const c = neon ? neonColor : color;
+  const g = neon ? neonGlow : glow;
   return (
     <group>
-      <GlowSprite color={glow} scale={neon ? 2.0 : 1.15} opacity={neon ? 0.62 : 0.16} />
+      <GlowSprite color={g} scale={neon ? 2.1 : 1.15} opacity={neon ? 0.5 : 0.16} />
       <mesh geometry={geo} scale={0.92} castShadow>
         <meshStandardMaterial
-          color={color}
-          metalness={neon ? 0.65 : 0.42}
-          roughness={neon ? 0.2 : 0.34}
-          emissive={neon ? color : '#6b4d05'}
-          emissiveIntensity={neon ? 0.8 : 0.16}
+          color={c}
+          metalness={neon ? 0.35 : 0.42}
+          roughness={neon ? 0.18 : 0.34}
+          emissive={neon ? '#ffd966' : '#6b4d05'}
+          emissiveIntensity={neon ? 0.95 : 0.16}
           envMapIntensity={0.75}
-          toneMapped={!neon}
+          toneMapped={false}
         />
       </mesh>
       {neon && (
-        <mesh geometry={geo} scale={1.02}>
-          <meshBasicMaterial
-            color={glow}
-            transparent
-            opacity={0.3}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </mesh>
+        <>
+          <mesh geometry={geo} scale={0.98}>
+            <meshBasicMaterial color="#fff6bf" transparent opacity={0.55} toneMapped={false} />
+          </mesh>
+          <mesh geometry={geo} scale={1.06}>
+            <meshBasicMaterial
+              color="#ffd84d"
+              transparent
+              opacity={0.22}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+              side={THREE.BackSide}
+            />
+          </mesh>
+        </>
       )}
     </group>
   );
@@ -177,6 +187,74 @@ function SpikeMesh({ color }: { color: string }) {
   );
 }
 
+function MoonMesh({ glow }: { glow: string }) {
+  return (
+    <group>
+      <GlowSprite color={glow} scale={1.8} opacity={0.4} />
+      <mesh castShadow rotation={[0, 0, -0.35]}>
+        <torusGeometry args={[0.34, 0.14, 18, 40, Math.PI * 1.55]} />
+        <meshStandardMaterial color="#f6d77a" roughness={0.28} metalness={0.35} emissive="#f6d77a" emissiveIntensity={0.35} />
+      </mesh>
+      <mesh position={[0.02, 0.02, 0]}>
+        <sphereGeometry args={[0.1, 12, 10]} />
+        <meshStandardMaterial color="#fff3bf" roughness={0.25} metalness={0.2} emissive="#ffe38a" emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+function SnowTopper({ glow }: { glow: string }) {
+  return (
+    <group>
+      <GlowSprite color={glow} scale={1.8} opacity={0.35} />
+      {[0, Math.PI / 3, -Math.PI / 3].map((rot) => (
+        <mesh key={rot} rotation={[0, 0, rot]} castShadow>
+          <boxGeometry args={[0.86, 0.09, 0.09]} />
+          <meshStandardMaterial color="#eaf6ff" roughness={0.18} metalness={0.25} emissive="#dff3ff" emissiveIntensity={0.35} />
+        </mesh>
+      ))}
+      {[0, Math.PI / 3, -Math.PI / 3].map((rot) => (
+        <group key={`tip-${rot}`} rotation={[0, 0, rot]}>
+          {[1, -1].map((s) => (
+            <mesh key={s} position={[s * 0.38, 0, 0]} rotation={[0, 0, s * 0.55]} castShadow>
+              <boxGeometry args={[0.2, 0.065, 0.065]} />
+              <meshStandardMaterial color="#eaf6ff" roughness={0.18} metalness={0.25} emissive="#dff3ff" emissiveIntensity={0.3} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh castShadow>
+        <octahedronGeometry args={[0.13, 0]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.15} metalness={0.3} emissive="#dff3ff" emissiveIntensity={0.45} />
+      </mesh>
+    </group>
+  );
+}
+
+function BowTopper({ glow }: { glow: string }) {
+  return (
+    <group>
+      <GlowSprite color={glow} scale={1.9} opacity={0.35} />
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.23, 0.08, 0]} rotation={[0.2, side * 0.35, side * 0.8]} scale={[1, 0.75, 1]} castShadow>
+          <torusGeometry args={[0.22, 0.085, 10, 22]} />
+          <meshPhysicalMaterial color="#f06aa8" roughness={0.28} metalness={0.15} clearcoat={0.7} clearcoatRoughness={0.2} emissive="#f06aa8" emissiveIntensity={0.18} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.04, 0]} castShadow>
+        <sphereGeometry args={[0.11, 14, 12]} />
+        <meshPhysicalMaterial color="#ff8fc0" roughness={0.26} metalness={0.15} clearcoat={0.7} clearcoatRoughness={0.2} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={`t-${side}`} position={[side * 0.18, -0.22, 0.05]} rotation={[0.1, side * 0.2, side * -0.35]} castShadow>
+          <boxGeometry args={[0.18, 0.46, 0.06]} />
+          <meshPhysicalMaterial color="#f06aa8" roughness={0.3} metalness={0.12} clearcoat={0.5} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 interface TopperProps {
   config: TreeConfig;
   def: ShapeDef;
@@ -207,6 +285,9 @@ export function Topper({ config, def, palette }: TopperProps) {
       {config.topper === 'estrella_neon' && <StarMesh color={pal.glow} glow={pal.glow} neon />}
       {config.topper === 'corona' && <CrownMesh accent={pal.glow} />}
       {config.topper === 'corazon' && <HeartMesh glow={pal.glow} />}
+      {config.topper === 'luna' && <MoonMesh glow={pal.glow} />}
+      {config.topper === 'copo' && <SnowTopper glow={pal.glow} />}
+      {config.topper === 'lazo' && <BowTopper glow={pal.glow} />}
       {config.topper === 'bola' && <BallMesh color={pal.glow} />}
       {config.topper === 'punta' && <SpikeMesh color={pal.glow} />}
     </group>
