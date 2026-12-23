@@ -18,8 +18,15 @@ interface CameraRigProps {
   poster?: boolean;
 }
 
-/** Posición del encuadre de postal: de frente, copete centrado y un poco de zoom. */
-const POSTER_CAM = { pos: [0, 3.05, 9.2] as [number, number, number], target: [0, 2.5, 0] as [number, number, number] };
+/** Encuadre de postal: de frente, un poco más cerca que la vista normal. */
+function posterFraming(aspect: number) {
+  // Mismo ajuste por aspecto que la vista normal, con un ligero zoom (0.92).
+  const k = aspect >= 1.2 ? 1 : Math.min(1.95, (1.2 / aspect) * 0.95);
+  return {
+    pos: [0, 3.2 * k, 10.6 * k] as [number, number, number],
+    target: [0, 2.55, 0] as [number, number, number],
+  };
+}
 
 function CameraRig({ interactive, autoRotate, speed, poster = false }: CameraRigProps) {
   const controls = useRef<OrbitControlsImpl>(null);
@@ -46,8 +53,10 @@ function CameraRig({ interactive, autoRotate, speed, poster = false }: CameraRig
       if (!saved.current) {
         saved.current = { pos: camera.position.clone(), target: c.target.clone() };
       }
-      camera.position.set(...POSTER_CAM.pos);
-      c.target.set(...POSTER_CAM.target);
+      const aspect = size.width / Math.max(1, size.height);
+      const cam = posterFraming(aspect);
+      camera.position.set(...cam.pos);
+      c.target.set(...cam.target);
       c.update();
     } else if (saved.current) {
       camera.position.copy(saved.current.pos);
@@ -55,7 +64,7 @@ function CameraRig({ interactive, autoRotate, speed, poster = false }: CameraRig
       c.update();
       saved.current = null;
     }
-  }, [poster, camera]);
+  }, [poster, camera, size]);
 
   return (
     <OrbitControls
@@ -172,7 +181,7 @@ export function TreeScene({
     >
       <Canvas
         shadows
-        dpr={[1, mobile ? 1.4 : 1.75]}
+        dpr={posterMode ? 2.5 : [1, mobile ? 1.4 : 1.75]}
         performance={{ min: 0.5 }}
         gl={{
           antialias: !mobile,

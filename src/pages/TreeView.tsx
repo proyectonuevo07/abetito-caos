@@ -7,7 +7,7 @@ import { TreeScene, type StorySweep } from '../components/scene/TreeScene';
 import { MAX_VISIBLE_GIFTS } from '../components/scene/GiftsPile';
 import { backend, backendMode } from '../lib/backend';
 import { BackendError, friendlyError } from '../lib/errors';
-import { getOwnerCode, normalizeCode, saveOwnerCode } from '../lib/code';
+import { forgetOwnerCode, getOwnerCode, normalizeCode, saveOwnerCode } from '../lib/code';
 import {
   CAOS_EFFECTS,
   CAOS_MAP,
@@ -104,6 +104,8 @@ export function TreeView() {
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [ownerCode, setOwnerCode] = useState<string | null>(() => getOwnerCode(slug));
   const [isOwner, setIsOwner] = useState(false);
+  /** Código del link de dueño esperando confirmación (nunca entra solo). */
+  const [ownerInvite, setOwnerInvite] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [active, setActive] = useState<{ gift: GiftRecord; message: string } | null>(null);
   const [caos, setCaos] = useState(false);
@@ -167,18 +169,51 @@ export function TreeView() {
     });
   };
 
-  // captura ?owner=CODE (link de dueño)
+  const stripOwnerParam = () =>
+    setSearchParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        n.delete('owner');
+        return n;
+      },
+      { replace: true },
+    );
+
+  // ?owner=CODE (link de dueño): NUNCA entra solo, se pide confirmar.
+  // Así, si alguien comparte el link equivocado, el otro no queda como dueño.
   useEffect(() => {
     const oc = searchParams.get('owner');
-    if (oc && slug) {
-      const code = oc.trim().toUpperCase();
-      if (code) {
-        saveOwnerCode(slug, code);
-        setOwnerCode(code);
-        setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('owner'); return n; }, { replace: true });
-      }
+    if (!oc || !slug) return;
+    const code = oc.trim().toUpperCase();
+    if (!code) return;
+    if (getOwnerCode(slug) === code) {
+      stripOwnerParam();
+      return;
     }
-  }, [slug, searchParams, setSearchParams]);
+    setOwnerInvite(code);
+  }, [slug, searchParams]);
+
+  const acceptOwnerInvite = () => {
+    if (!ownerInvite) return;
+    saveOwnerCode(slug, ownerInvite);
+    setOwnerCode(ownerInvite);
+    setOwnerInvite(null);
+    stripOwnerParam();
+  };
+
+  const dismissOwnerInvite = () => {
+    setOwnerInvite(null);
+    stripOwnerParam();
+  };
+
+  const leaveOwner = () => {
+    if (!window.confirm('¿Salir del modo dueño en este dispositivo? Puedes volver con tu código o tu link de dueño.')) return;
+    forgetOwnerCode(slug);
+    setOwnerCode(null);
+    setIsOwner(false);
+    setOwnerPanel(false);
+    toast('Saliste del modo dueño');
+  };
 
   /* ------------------------------ carga ------------------------------ */
   useEffect(() => {
@@ -713,8 +748,9 @@ export function TreeView() {
     setPosterGifts(gifts.length === 0 ? POSTER_GIFTS : null);
     setPosterMode(true);
     try {
-      // Que React monte la pose y la escena pinte varios cuadros.
-      await new Promise((r) => window.setTimeout(r, 420));
+      // Que React monte la pose y la escena pinte varios cuadros (y el canvas
+      // suba su resolución para que la foto no se vea pixelada).
+      await new Promise((r) => window.setTimeout(r, 560));
       await new Promise<void>((r) => {
         let n = 0;
         const tick = () => {
@@ -1031,6 +1067,26 @@ export function TreeView() {
         </div>
       </header>
 
+      {ownerInvite && (
+        <div className="owner-invite" role="dialog" aria-label="Link de dueño">
+          <div className="owner-invite-copy">
+            <b>👑 Link de dueño</b>
+            <span>
+              Este link es privado: con él entras como dueño del árbol en este dispositivo. ¿Entrar
+              como dueño?
+            </span>
+          </div>
+          <div className="owner-invite-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={acceptOwnerInvite}>
+              Sí, soy el dueño
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={dismissOwnerInvite}>
+              No, solo verlo
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="tv-hero">
         <h1 className="tv-title">{tree.title}</h1>
         {tree.message && <p className="tv-message">{tree.message}</p>}
@@ -1217,6 +1273,9 @@ export function TreeView() {
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCode((s) => !s)}>
               {showCode ? `🔑 ${ownerCode}` : '🔑 Ver código'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={leaveOwner}>
+              🚪 Salir
             </button>
             <Link to="/crear" className="btn btn-primary btn-sm">
               🎄 Haz otro árbol
