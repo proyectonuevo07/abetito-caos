@@ -104,8 +104,6 @@ export function TreeView() {
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [ownerCode, setOwnerCode] = useState<string | null>(() => getOwnerCode(slug));
   const [isOwner, setIsOwner] = useState(false);
-  /** Código del link de dueño esperando confirmación (nunca entra solo). */
-  const [ownerInvite, setOwnerInvite] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [active, setActive] = useState<{ gift: GiftRecord; message: string } | null>(null);
   const [caos, setCaos] = useState(false);
@@ -169,7 +167,14 @@ export function TreeView() {
     });
   };
 
-  const stripOwnerParam = () =>
+  // ?owner=CODE (link de dueño): entra directo y se guarda en este dispositivo.
+  useEffect(() => {
+    const oc = searchParams.get('owner');
+    if (!oc || !slug) return;
+    const code = oc.trim().toUpperCase();
+    if (!code) return;
+    saveOwnerCode(slug, code);
+    setOwnerCode(code);
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
@@ -178,33 +183,7 @@ export function TreeView() {
       },
       { replace: true },
     );
-
-  // ?owner=CODE (link de dueño): NUNCA entra solo, se pide confirmar.
-  // Así, si alguien comparte el link equivocado, el otro no queda como dueño.
-  useEffect(() => {
-    const oc = searchParams.get('owner');
-    if (!oc || !slug) return;
-    const code = oc.trim().toUpperCase();
-    if (!code) return;
-    if (getOwnerCode(slug) === code) {
-      stripOwnerParam();
-      return;
-    }
-    setOwnerInvite(code);
-  }, [slug, searchParams]);
-
-  const acceptOwnerInvite = () => {
-    if (!ownerInvite) return;
-    saveOwnerCode(slug, ownerInvite);
-    setOwnerCode(ownerInvite);
-    setOwnerInvite(null);
-    stripOwnerParam();
-  };
-
-  const dismissOwnerInvite = () => {
-    setOwnerInvite(null);
-    stripOwnerParam();
-  };
+  }, [slug, searchParams, setSearchParams]);
 
   const leaveOwner = () => {
     if (!window.confirm('¿Salir del modo dueño en este dispositivo? Puedes volver con tu código o tu link de dueño.')) return;
@@ -1066,26 +1045,6 @@ export function TreeView() {
           </Link>
         </div>
       </header>
-
-      {ownerInvite && (
-        <div className="owner-invite" role="dialog" aria-label="Link de dueño">
-          <div className="owner-invite-copy">
-            <b>👑 Link de dueño</b>
-            <span>
-              Este link es privado: con él entras como dueño del árbol en este dispositivo. ¿Entrar
-              como dueño?
-            </span>
-          </div>
-          <div className="owner-invite-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={acceptOwnerInvite}>
-              Sí, soy el dueño
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={dismissOwnerInvite}>
-              No, solo verlo
-            </button>
-          </div>
-        </div>
-      )}
 
       <div className="tv-hero">
         <h1 className="tv-title">{tree.title}</h1>

@@ -655,7 +655,7 @@ export function Create() {
             </p>
 
             <div className="result-block">
-              <span className="field-label">🔗 Link para compartir (este sí lo mandas)</span>
+              <span className="field-label">🔗 Link para tus amigos (comparte SOLO este)</span>
               <div className="copy-row">
                 <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
                 <button
@@ -672,40 +672,43 @@ export function Create() {
               <p className="hint">Con este link tus compas pueden dejar regalos. No pueden abrirlos antes del 25.</p>
             </div>
 
-            <div className="result-block">
-              <span className="field-label">👑 Tu link de dueño (guárdalo, no lo compartas)</span>
-              <div className="copy-row">
-                <input className="input" readOnly value={ownerLink} onFocus={(e) => e.target.select()} />
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={async () => {
-                    const ok = await copyText(ownerLink);
-                    toast(ok ? '👑 Link de dueño copiado' : 'No se pudo copiar, cópialo a mano 👀');
-                  }}
-                >
-                  Copiar
-                </button>
+            <details className="result-private">
+              <summary>👑 Mi link de dueño y mi código (privado, no compartir)</summary>
+              <div className="result-block">
+                <span className="field-label">Tu link de dueño</span>
+                <div className="copy-row">
+                  <input className="input" readOnly value={ownerLink} onFocus={(e) => e.target.select()} />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={async () => {
+                      const ok = await copyText(ownerLink);
+                      toast(ok ? '👑 Link de dueño copiado' : 'No se pudo copiar, cópialo a mano 👀');
+                    }}
+                  >
+                    Copiar
+                  </button>
+                </div>
+                <p className="hint">Con este entras como dueño para ver tu árbol y, el día 25, abrir los regalos. Guárdalo tú, no lo mandes.</p>
               </div>
-              <p className="hint">Con este entras como dueño para ver tu árbol y, el día 25, abrir los regalos. También guardamos tu código en este navegador.</p>
-            </div>
 
-            <div className="result-block">
-              <span className="field-label">🔑 Tu código de dueño (respaldo)</span>
-              <div className="copy-row">
-                <div className="code-display">{result.code}</div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={async () => {
-                    const ok = await copyText(result.code);
-                    toast(ok ? '🔑 Código copiado' : 'No se pudo copiar, apúntalo a mano 👀');
-                  }}
-                >
-                  Copiar
-                </button>
+              <div className="result-block">
+                <span className="field-label">Tu código de dueño (respaldo)</span>
+                <div className="copy-row">
+                  <div className="code-display">{result.code}</div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={async () => {
+                      const ok = await copyText(result.code);
+                      toast(ok ? '🔑 Código copiado' : 'No se pudo copiar, apúntalo a mano 👀');
+                    }}
+                  >
+                    Copiar
+                  </button>
+                </div>
               </div>
-            </div>
+            </details>
 
             <div className="result-actions">
               <a
